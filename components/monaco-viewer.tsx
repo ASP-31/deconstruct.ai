@@ -26,7 +26,6 @@ export function MonacoViewer({
   const monacoRef = useRef<typeof Monaco | null>(null);
   const decorationsRef = useRef<string[]>([]);
   const [ready, setReady] = useState(false);
-  const [isNarrow, setIsNarrow] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,18 +42,10 @@ export function MonacoViewer({
   }, []);
 
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 768px)');
-    const onChange = () => setIsNarrow(mq.matches);
-    onChange();
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  useEffect(() => {
     if (editorRef.current) {
-      editorRef.current.updateOptions({ minimap: { enabled: !isNarrow && value.length < 80_000 } });
+      editorRef.current.updateOptions({ minimap: { enabled: false } });
     }
-  }, [isNarrow, value.length]);
+  }, []);
 
   const resolvedLanguage = language ?? detectLanguageFromPath(path);
 
@@ -66,19 +57,24 @@ export function MonacoViewer({
       fontSize: 13,
       fontLigatures: true,
       fontFamily: 'JetBrains Mono, Fira Code, monospace',
-      minimap: { enabled: !isNarrow && value.length < 80_000, maxColumn: 80 },
+      minimap: { enabled: false },
       scrollBeyondLastLine: false,
       smoothScrolling: true,
       renderLineHighlight: 'line',
       lineNumbers: 'on',
+      lineNumbersMinChars: 5,
+      lineDecorationsWidth: 12,
+      glyphMargin: true,
       wordWrap: 'on',
       padding: { top: 12, bottom: 12 },
+      automaticLayout: true,
       contextmenu: false,
       occurrencesHighlight: 'off',
       selectionHighlight: false,
       cursorBlinking: 'phase',
       cursorSmoothCaretAnimation: 'on',
       renderWhitespace: 'none',
+      scrollbar: { vertical: 'auto', horizontal: 'auto', useShadows: false },
     });
   };
 
@@ -107,7 +103,7 @@ export function MonacoViewer({
   }, [highlightLines, value, path]);
 
   return (
-    <div className={`bg-grid relative h-full w-full ${className ?? ''}`}>
+    <div className={`editor-shell relative h-full w-full overflow-hidden ${className ?? ''}`}>
       {!ready ? (
         <SkeletonEditor />
       ) : (

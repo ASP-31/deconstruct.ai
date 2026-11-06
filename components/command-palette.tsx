@@ -63,12 +63,19 @@ export function useCommandPaletteShortcut(setOpen: (v: boolean) => void) {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setOpenFn(!open);
+        _setOpen((prev) => {
+          const next = !prev;
+          setOpen(next);
+          return next;
+        });
       }
-      if (e.key === 'Escape') setOpenFn(false);
+      if (e.key === 'Escape') {
+        _setOpen(false);
+        setOpen(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [setOpen]);
   return { open, setOpen: setOpenFn };
 }

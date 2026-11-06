@@ -100,6 +100,13 @@ canvas#gl-canvas { outline: none; }
   background-size: 28px 28px;
 }
 
-.monaco-editor, .monaco-editor-background, .monaco-editor .margin {
-  background: transparent !important;
+.monaco-editor, .monaco-editor-background, .monaco-editor .margin,
+.monaco-editor .line-numbers, .monaco-editor .view-lines {
+  background: #0a0a0a !important;
+}
+.monaco-editor .margin {
+  box-shadow: none !important;
+}
+.editor-shell {
+  background: #0a0a0a;
 }
