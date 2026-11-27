@@ -1,78 +1,5 @@
 import AdmZip from 'adm-zip';
-import * as path from 'path';
-
-const IGNORED_DIRECTORIES = new Set([
-  'node_modules',
-  '.git',
-  'dist',
-  'build',
-  '.next',
-  'out',
-  'coverage',
-  '.vercel',
-  '.cache',
-  '.turbo',
-  '.idea',
-  '.vscode',
-  '__pycache__',
-  '.pytest_cache',
-  '.mypy_cache',
-  '.ruff_cache',
-  'venv',
-  '.venv',
-  'env',
-  'site-packages',
-  'dist-packages',
-  '.svelte-kit',
-  'target',
-  'vendor',
-  'Pods',
-]);
-
-const IGNORED_FILES = new Set([
-  '.ds_store',
-  '__macosx',
-  'thumbs.db',
-  'desktop.ini',
-  'cachedir.tag',
-  '.coverage',
-  'poetry.lock',
-]);
-
-const IGNORED_EXTENSIONS = new Set([
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.gif',
-  '.ico',
-  '.svg',
-  '.webp',
-  '.bmp',
-  '.tif',
-  '.tiff',
-  '.mp4',
-  '.mov',
-  '.mp3',
-  '.wav',
-  '.pdf',
-  '.zip',
-  '.tar',
-  '.gz',
-  '.tgz',
-  '.7z',
-  '.rar',
-  '.lock',
-  '.bin',
-  '.exe',
-  '.dll',
-  '.so',
-  '.dylib',
-  '.class',
-  '.jar',
-  '.war',
-  '.pyc',
-  '.wasm',
-]);
+import { normalizeArchivePath, shouldSkipArchivePath } from './archive-filter';
 
 const TEXT_EXTENSIONS = new Set([
   '.ts',
@@ -136,8 +63,8 @@ const TEXT_EXTENSIONS = new Set([
 ]);
 
 const MAX_ENTRY_BYTES = 512 * 1024;
-const MAX_TOTAL_BYTES = 12 * 1024 * 1024;
-const MAX_FILE_COUNT = 1500;
+const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
+const MAX_FILE_COUNT = 3000;
 const MAX_PATH_LENGTH = 512;
 
 export interface CodeFile {
@@ -148,10 +75,6 @@ export interface CodeFile {
 export interface CodebaseSummary {
   fileTree: string;
   files: CodeFile[];
-}
-
-function normalizePath(input: string): string {
-  return input.replace(/\\/g, '/').replace(/^\/+/, '');
 }
 
 function hasTraversal(segments: string[]): boolean {
@@ -216,7 +139,7 @@ export async function parseProjectZip(
       throw new UnsafeArchiveError('Archive contains an entry with an invalid path length.');
     }
 
-    const relativePath = normalizePath(rawPath);
+    const relativePath = normalizeArchivePath(rawPath);
     const segments = relativePath.split('/').filter((segment) => segment && segment !== '.');
     if (segments.length === 0 || hasTraversal(segments)) {
       throw new UnsafeArchiveError(
@@ -224,26 +147,7 @@ export async function parseProjectZip(
       );
     }
 
-    if (segments.some((segment) => IGNORED_DIRECTORIES.has(segment))) continue;
-    if (segments.some((segment) => IGNORED_FILES.has(segment.toLowerCase()))) continue;
-    // Generated/minified artifacts: skip before decompress — huge prompt bloat.
-    const lowerPath = relativePath.toLowerCase();
-    if (
-      lowerPath.endsWith('.min.js') ||
-      lowerPath.endsWith('.min.css') ||
-      lowerPath.endsWith('.js.map') ||
-      lowerPath.endsWith('.css.map') ||
-      /(^|\/)package-lock\.json$/.test(lowerPath) ||
-      /(^|\/)(pnpm-lock\.yaml|yarn\.lock|bun\.lock|bun\.lockb)$/.test(lowerPath)
-    ) {
-      continue;
-    }
-    // Never ship env/secret files to the AI backend.
-    const baseName = (segments[segments.length - 1] ?? '').toLowerCase();
-    if (baseName === '.env' || baseName.startsWith('.env.')) continue;
-
-    const ext = path.extname(relativePath).toLowerCase();
-    if (IGNORED_EXTENSIONS.has(ext)) continue;
+    if (shouldSkipArchivePath(relativePath)) continue;
 
     const headerSize = entry.header.size;
     if (headerSize > maxEntryBytes) continue;
@@ -258,16 +162,14 @@ export async function parseProjectZip(
     if (data.length > maxEntryBytes) continue;
     if (!isProbablyText(data)) continue;
 
-    totalBytes += data.length;
-    if (totalBytes > maxTotalBytes) {
-      throw new UnsafeArchiveError(
-        'Archive exceeds the maximum total uncompressed text size.'
-      );
-    }
     if (files.length >= maxFileCount) {
-      throw new UnsafeArchiveError('Archive contains too many files.');
+      break;
+    }
+    if (totalBytes + data.length > maxTotalBytes) {
+      continue;
     }
 
+    totalBytes += data.length;
     structuralPaths.push(relativePath);
     files.push({ path: relativePath, content: data.toString('utf8') });
   }

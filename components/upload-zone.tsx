@@ -5,10 +5,12 @@ import { useCallback, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowUpFromLine, FileArchive, Loader2, Sparkles } from 'lucide-react';
 import { upload } from '@vercel/blob/client';
+import { unzipSync, zipSync } from 'fflate';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
 import { saveAnalysis } from '@/lib/analysis-cache';
+import { normalizeArchivePath, shouldSkipArchivePath } from '@/lib/archive-filter';
 
 interface UploadZoneProps {
   compact?: boolean;
@@ -17,6 +19,37 @@ interface UploadZoneProps {
 
 const MAX_BYTES = 500 * 1024 * 1024;
 const DIRECT_LIMIT = 4 * 1024 * 1024;
+const CLIENT_FILTER_MIN_BYTES = 512 * 1024;
+const CLIENT_FILTER_MAX_BYTES = 150 * 1024 * 1024;
+const MAX_ENTRY_BYTES = 512 * 1024;
+
+/**
+ * Strips node_modules, .git, build outputs, lockfiles, and binaries in the
+ * browser before uploading so large project archives usually fit under the 4MB
+ * direct upload limit. Falls back to the original file on any error.
+ */
+async function filterZipInBrowser(file: File): Promise<File> {
+  if (file.size <= CLIENT_FILTER_MIN_BYTES || file.size > CLIENT_FILTER_MAX_BYTES) {
+    return file;
+  }
+  try {
+    const raw = new Uint8Array(await file.arrayBuffer());
+    const entries = unzipSync(raw, {
+      filter: (info) => {
+        if (info.name.endsWith('/')) return false;
+        if (info.originalSize > MAX_ENTRY_BYTES) return false;
+        const normalized = normalizeArchivePath(info.name);
+        return !shouldSkipArchivePath(normalized);
+      },
+    });
+    if (Object.keys(entries).length === 0) return file;
+    const packed = zipSync(entries, { level: 6 });
+    const filtered = new File([packed], file.name, { type: 'application/zip' });
+    return filtered.size < file.size ? filtered : file;
+  } catch {
+    return file;
+  }
+}
 
 export function UploadZone({ compact = false, className }: UploadZoneProps) {
   const router = useRouter();
@@ -98,9 +131,12 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
         setStatusText('Checking cache…');
         if (await checkCache(file)) return;
 
-        if (file.size <= DIRECT_LIMIT) {
+        setStatusText('Filtering archive…');
+        const uploadFile = await filterZipInBrowser(file);
+
+        if (uploadFile.size <= DIRECT_LIMIT) {
           const formData = new FormData();
-          formData.append('file', file);
+          formData.append('file', uploadFile);
 
           const MAX_CLIENT_RETRIES = 2;
           let lastError = 'Analysis failed';
@@ -131,7 +167,7 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
         setStatusText('Uploading large file to Blob…');
         const timestamp = Date.now();
         const random = Math.random().toString(36).substring(2, 10);
-        const blob = await upload(`uploads/${timestamp}-${random}.zip`, file, {
+        const blob = await upload(`uploads/${timestamp}-${random}.zip`, uploadFile, {
           access: 'private',
           handleUploadUrl: '/api/upload/presign',
           multipart: true,

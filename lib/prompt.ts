@@ -5,8 +5,9 @@ interface CodeFile {
   content: string;
 }
 
-const MAX_TOTAL_CHARS = 90_000;
-const MAX_PER_FILE_CHARS = 4_000;
+const MAX_TOTAL_CHARS = 200_000;
+const MAX_PER_FILE_CHARS = 8_000;
+const MAX_INCLUDED_FILES = 200;
 
 function priorityScore(path: string): number {
   const normalized = path.toLowerCase();
@@ -37,7 +38,7 @@ export function buildPrompt(files: CodeFile[], fileTree: string): { userPrompt: 
     chunks.push(piece);
     total += piece.length;
     includedFiles += 1;
-    if (includedFiles >= 120) break;
+    if (includedFiles >= MAX_INCLUDED_FILES) break;
   }
 
   const treeCap = Math.min(fileTree.length, 20_000);
