@@ -268,6 +268,7 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
         <div className="relative flex items-center gap-2">
           <Button
             type="button"
+            variant="cta"
             size="sm"
             onClick={() => inputRef.current?.click()}
             disabled={loading}

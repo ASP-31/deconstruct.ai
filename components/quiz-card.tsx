@@ -104,7 +104,7 @@ export const QuizCard = memo(function QuizCard({ quiz, index }: QuizCardProps) {
           </AnimatePresence>
           <div className="flex justify-end">
             {!revealed ? (
-              <Button size="sm" onClick={() => setRevealed(true)} disabled={selected === null}>
+              <Button size="sm" variant="cta" onClick={() => setRevealed(true)} disabled={selected === null}>
                 Check answer
               </Button>
             ) : (

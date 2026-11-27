@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { UploadZone } from '@/components/upload-zone';
 import { Button } from '@/components/ui/button';
-import { Sparkles, GitBranch, FileCode2, Presentation, ListChecks } from 'lucide-react';
+import { Sparkles, GitBranch, FileCode2, Presentation, ListChecks, Upload, Filter, Code2 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 export default function HomePage() {
@@ -25,7 +25,12 @@ export default function HomePage() {
           </nav>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button asChild size="sm" className="rounded-full">
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="rounded-full border-white/15 bg-zinc-900/60 hover:border-sky-400/50 hover:bg-zinc-900"
+              >
                 <Link href="/workspace">Open Workspace</Link>
               </Button>
             </TooltipTrigger>
@@ -74,35 +79,28 @@ export default function HomePage() {
           <p className="mt-2 text-sm text-muted-foreground">
             From raw ZIP to a fully interactive learning session.
           </p>
-          <pre className="mt-6 overflow-x-auto rounded-xl border border-white/10 bg-zinc-900/40 p-5 font-mono text-xs leading-6 text-muted-foreground backdrop-blur-md">
-{`Project ZIP
-     │
-     ▼
-ZIP Extraction
-     │
-     ▼
-File Filtering
-     │
-     ▼
-Codebase Parsing
-     │
-     ▼
-Gemini Architecture Analysis
-     │
-     ▼
-Structured JSON
-     │
-     ├─────────────┐
-     ▼             ▼
-Monaco Editor   Interactive Slides
-     │             │
-     └──────┬──────┘
-            ▼
-   Sync-to-Line Navigation
-            │
-            ▼
-     Learning Quizzes`}
-          </pre>
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { step: '01', icon: Upload, title: 'Upload ZIP', desc: 'Drop your repo archive; browser pre-filtering strips bloat before upload.' },
+              { step: '02', icon: Filter, title: 'Parse & Prioritize', desc: 'Extracts entry points, routes, and core modules while skipping binaries.' },
+              { step: '03', icon: Sparkles, title: 'Gemini Blueprint', desc: 'Maps architecture, execution flow, slides, and reinforcement quizzes.' },
+              { step: '04', icon: Code2, title: 'Interactive Study', desc: 'Step through slides synced directly to Monaco Editor line numbers.' },
+            ].map(({ step, icon: Icon, title, desc }) => (
+              <div
+                key={step}
+                className="relative rounded-xl border border-white/10 bg-zinc-900/40 p-5 backdrop-blur-md transition-colors hover:border-indigo-400/40 hover:bg-zinc-900/60"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-medium text-indigo-400">{step}</span>
+                  <div className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-sky-500/15 to-indigo-500/15 text-sky-400">
+                    <Icon className="h-4 w-4" />
+                  </div>
+                </div>
+                <h3 className="mt-3 font-semibold tracking-tight">{title}</h3>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{desc}</p>
+              </div>
+            ))}
+          </div>
         </section>
 
         <section id="stack" className="mx-auto mt-24 max-w-5xl px-6 pb-24">
