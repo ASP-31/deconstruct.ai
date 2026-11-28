@@ -27,7 +27,7 @@ import { FileExplorer } from '@/components/file-explorer';
 import { MonacoViewer } from '@/components/monaco-viewer';
 import { SlideCard } from '@/components/slide-card';
 import { QuizCard } from '@/components/quiz-card';
-import { UploadZone } from '@/components/upload-zone';
+import { ImportHub } from '@/components/import-hub';
 import { CommandPalette } from '@/components/command-palette';
 import { buildFileTree, type FileNode } from '@/utils/file-tree';
 import { detectLanguageFromPath } from '@/utils/language';
@@ -196,17 +196,17 @@ export function Workspace() {
 
   if (!data) {
     return (
-      <div className="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center gap-6 px-6 text-center">
+      <div className="mx-auto flex min-h-screen max-w-4xl flex-col items-center justify-center gap-6 px-6 py-12 text-center">
         <div className="grid h-12 w-12 place-items-center rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 text-white shadow-[0_0_32px_rgba(56,189,248,0.3)]">
           <Sparkles className="h-6 w-6" />
         </div>
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">No analysis loaded</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Upload a project ZIP to generate a structured learning session.
+            Upload a project ZIP or import a public GitHub repository to generate a structured learning session.
           </p>
         </div>
-        <UploadZone />
+        <ImportHub />
         <Button asChild variant="ghost" size="sm">
           <Link href="/">
             <ArrowLeft className="h-4 w-4" />

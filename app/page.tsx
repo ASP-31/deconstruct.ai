@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { UploadZone } from '@/components/upload-zone';
+import { ImportHub } from '@/components/import-hub';
 import { Button } from '@/components/ui/button';
 import { Sparkles, GitBranch, FileCode2, Presentation, ListChecks, Upload, Filter, Code2 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -50,12 +50,12 @@ export default function HomePage() {
             </span>
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-base text-muted-foreground sm:text-lg">
-            Upload a project ZIP and let Deconstruct.ai analyze, visualize, and explain
-            the architecture — with synchronized code, slides, and quizzes.
+            Upload a project ZIP or import a public GitHub repository — let Deconstruct.ai
+            analyze, visualize, and explain the architecture with synchronized code, slides, and quizzes.
           </p>
 
-          <div className="mx-auto mt-10 max-w-xl">
-            <UploadZone />
+          <div className="mx-auto mt-10 max-w-4xl">
+            <ImportHub />
           </div>
         </section>
 

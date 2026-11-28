@@ -2,7 +2,7 @@
 
 > **Understand any codebase visually, interactively, and intelligently.**
 
-Deconstruct.ai is an AI-powered reverse engineering platform that transforms unfamiliar codebases into an interactive learning experience. Instead of spending hours navigating thousands of lines of legacy code, simply upload a project ZIP and let Deconstruct automatically analyze, visualize, and explain the architecture step by step.
+Deconstruct.ai is an AI-powered reverse engineering platform that transforms unfamiliar codebases into an interactive learning experience. Instead of spending hours navigating thousands of lines of legacy code, upload a project ZIP or paste a public GitHub repository URL and let Deconstruct automatically analyze, visualize, and explain the architecture step by step.
 
 The platform parses the project structure, identifies execution entry points, analyzes application flow using the **Google Gemini API**, and generates synchronized architectural diagrams, interactive presentations, and contextual quizzes—all alongside the actual source code.
 
@@ -21,6 +21,15 @@ The platform parses the project structure, identifies execution entry points, an
   - `build`
   - `.next`
   - other generated artifacts
+
+## 🐙 GitHub Repository Import
+
+- Import a **public** repository straight from its URL — no manual ZIP download
+- Supports `https://github.com/owner/repo` and `.../tree/branch-name`
+- Shows owner, name, description, default branch, branch selector and file count before analysis
+- Streams real progress (validating → fetching → downloading → filtering → preparing → analysing → generating)
+- Uses the exact same filtering, Gemini analysis and learning workspace as ZIP uploads
+- Server-side only GitHub requests; no token required for public repositories
 
 ---
 
@@ -111,33 +120,18 @@ Features include:
 # 📂 Project Workflow
 
 ```text
-Project ZIP
-      │
-      ▼
- ZIP Extraction
-      │
-      ▼
- File Filtering
-      │
-      ▼
- Codebase Parsing
-      │
-      ▼
- Gemini Architecture Analysis
-      │
-      ▼
- Structured JSON
-      │
-      ├─────────────┐
-      ▼             ▼
- Monaco Editor   Interactive Slides
-      │             │
-      └──────┬──────┘
-             ▼
-     Sync-to-Line Navigation
-             │
-             ▼
-      Learning Quizzes
+ZIP Upload ──────┐
+                 ├──▶ CodebaseSummary ──▶ Gemini Architecture Analysis
+GitHub Import ───┘          │                        │
+                            │                        ▼
+                            │                  Structured JSON
+                            │                        │
+                            │            ┌───────────┴───────────┐
+                            ▼            ▼                       ▼
+                     Monaco Editor  Interactive Slides   Learning Quizzes
+                            └──────────────┬────────────────────┘
+                                           ▼
+                                  Sync-to-Line Navigation
 ```
 
 ---
@@ -196,6 +190,9 @@ GEMINI_API_KEY=your_actual_api_key_here
 # Required for >4MB uploads: Vercel Blob
 # Auto-created when you add Blob Storage in Vercel Dashboard
 BLOB_READ_WRITE_TOKEN=vercel_blob_rw_xxx
+
+# Optional: higher GitHub API rate limit (not needed for public repositories)
+GITHUB_TOKEN=ghp_xxx
 ```
 
 ### Setting up Vercel Blob (Local Development)
@@ -265,9 +262,9 @@ deconstruct-ai/
 
 # 🔮 Future Roadmap
 
-### GitHub Repository Import
+### GitHub Repository Import (shipped)
 
-Analyze repositories directly from GitHub URLs.
+Public repositories can already be analysed directly from their URL. Next up: private repositories via user-authorized tokens.
 
 ---
 
@@ -331,6 +328,27 @@ Support for:
 - C++
 - C#
 - PHP
+
+---
+
+# 🧪 Testing
+
+```bash
+npm test          # URL parsing, filtering, ZIP safety, GitHub metadata/archive handling
+npm run typecheck # TypeScript
+npm run lint      # ESLint / Next lint
+npm run build     # Production build
+```
+
+---
+
+# ⚠️ Import limits
+
+- GitHub imports support **public** repositories only (no token required).
+- Repository size is capped at **150MB reported by GitHub**; the downloaded archive is capped at **80MB**.
+- At most **3000 source files / 32MB of text** reach Gemini, matching ZIP imports.
+- Without `GITHUB_TOKEN`, GitHub allows 60 API requests/hour per server IP; set the optional token for a higher shared allowance.
+- Branch selection is limited to the first 30 branches plus any branch named in the URL.
 
 ---
 

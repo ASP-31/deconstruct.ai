@@ -1,34 +1,24 @@
 import { NextResponse } from 'next/server';
-import { parseProjectZip, UnsafeArchiveError } from '@/lib/codeParser';
-import { generateAnalysisText } from '@/lib/gemini';
-import { getRequiredEnv, hasEnv } from '@/lib/env';
+import { parseProjectZip, UnsafeArchiveError, type CodebaseSummary } from '@/lib/codeParser';
 import { rateLimit } from '@/lib/rate-limit';
 import { logger } from '@/lib/logger';
 import { deleteBlob, fetchBlobBuffer, isBlobUrl, MAX_BLOB_BYTES } from '@/lib/blob';
-import { bumpUsage, getCachedAnalysisByCodeHash, hashCodebase, hashFileBuffer, logUpload, saveCachedBlueprint } from '@/lib/db/cache';
-import { ANALYSIS_MODELS } from '@/lib/gemini';
-import { buildPrompt, buildSystemPrompt } from '@/lib/prompt';
+import { hashFileBuffer } from '@/lib/db/cache';
+import { ensureGeminiApiKey, runAnalysisPipeline } from '@/lib/analyze-pipeline';
+import { isValidBranchName, parseGitHubUrl } from '@/lib/github-url';
 import {
-  detectPromptInjection,
-} from '@/lib/security';
+  downloadGitHubArchive,
+  GitHubImportError,
+  inspectGitHubRepository,
+} from '@/lib/github';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
+const MAX_JSON_BYTES = 16 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 5;
-
-let apiKeyBootstrapped = false;
-
-function ensureApiKey(): void {
-  if (apiKeyBootstrapped) return;
-  if (!hasEnv('GEMINI_API_KEY')) {
-    throw new Error('Missing GEMINI_API_KEY server configuration.');
-  }
-  getRequiredEnv('GEMINI_API_KEY');
-  apiKeyBootstrapped = true;
-}
 
 function clientError(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
@@ -45,6 +35,9 @@ function isAcceptableFile(file: File): boolean {
 }
 
 function publicError(err: unknown): { status: number; message: string } {
+  if (err instanceof GitHubImportError) {
+    return { status: err.status, message: err.message };
+  }
   if (err instanceof UnsafeArchiveError) {
     return { status: 400, message: err.message };
   }
@@ -90,6 +83,56 @@ function publicError(err: unknown): { status: number; message: string } {
   return { status: 500, message: 'Failed to analyze project architecture.' };
 }
 
+async function handleGitHubAnalysis(opts: {
+  githubUrl: string;
+  requestedBranch?: string;
+  requestHeaders: Headers;
+  onStage?: (stage: string, message: string) => void;
+}) {
+  const { githubUrl, requestedBranch, requestHeaders, onStage } = opts;
+
+  onStage?.('validating', 'Validating repository…');
+  const parsed = parseGitHubUrl(githubUrl);
+  if (!parsed.ok) {
+    throw new GitHubImportError(parsed.error, 400);
+  }
+
+  onStage?.('fetching_info', 'Fetching repository information…');
+  const metadata = await inspectGitHubRepository(githubUrl, requestedBranch);
+
+  onStage?.('downloading', 'Downloading source files…');
+  const archiveBuffer = await downloadGitHubArchive(
+    metadata.owner,
+    metadata.repo,
+    metadata.selectedBranch
+  );
+
+  onStage?.('filtering', 'Filtering unnecessary files…');
+  const t0 = Date.now();
+  const codebase = await parseProjectZip(archiveBuffer, { stripTopLevelDir: true });
+  const parseMs = Date.now() - t0;
+
+  if (codebase.files.length === 0) {
+    throw new GitHubImportError(
+      'No supported source files were found in this repository after filtering build outputs and binaries.',
+      400
+    );
+  }
+
+  const fileHash = hashFileBuffer(archiveBuffer);
+  return runAnalysisPipeline({
+    codebase,
+    requestHeaders,
+    parseMs,
+    sourceMeta: {
+      fileName: `${metadata.fullName}@${metadata.selectedBranch}.zip`,
+      fileSize: archiveBuffer.byteLength,
+      fileHash,
+    },
+    onStage: (stage, message) => onStage?.(stage, message),
+  });
+}
+
 export async function POST(request: Request) {
   const limit = await rateLimit(request.headers, {
     windowMs: RATE_LIMIT_WINDOW_MS,
@@ -113,13 +156,82 @@ export async function POST(request: Request) {
   let uploadFileName: string | null = null;
 
   try {
-    ensureApiKey();
+    ensureGeminiApiKey();
 
     const contentType = request.headers.get('content-type') ?? '';
     let buffer: Buffer;
 
     if (contentType.toLowerCase().includes('application/json')) {
+      const contentLengthHeader = request.headers.get('content-length');
+      if (contentLengthHeader && Number(contentLengthHeader) > MAX_JSON_BYTES) {
+        return clientError('Request body is too large.');
+      }
+
       const body = await request.json().catch(() => null);
+      const githubUrl = typeof body?.githubUrl === 'string' ? body.githubUrl.trim().slice(0, 2048) : null;
+
+      if (githubUrl !== null) {
+        const requestedBranch = typeof body?.branch === 'string' ? body.branch.trim().slice(0, 256) : undefined;
+        const wantsStream = body?.stream === true;
+
+        if (requestedBranch && !isValidBranchName(requestedBranch)) {
+          return clientError('Invalid branch name.');
+        }
+
+        const parsed = parseGitHubUrl(githubUrl);
+        if (!parsed.ok) {
+          return clientError(parsed.error, 400);
+        }
+
+        if (wantsStream) {
+          const encoder = new TextEncoder();
+          const stream = new ReadableStream({
+            async start(controller) {
+              const send = (payload: Record<string, unknown>) => {
+                controller.enqueue(encoder.encode(`${JSON.stringify(payload)}\n`));
+              };
+              try {
+                const result = await handleGitHubAnalysis({
+                  githubUrl,
+                  requestedBranch,
+                  requestHeaders: request.headers,
+                  onStage: (stage, message) => send({ type: 'status', stage, message }),
+                });
+                send({ type: 'result', data: result });
+              } catch (err) {
+                logger.error('analyze-github', err);
+                const { status, message } = publicError(err);
+                send({ type: 'error', status, error: message });
+              } finally {
+                controller.close();
+              }
+            },
+          });
+
+          return new Response(stream, {
+            headers: {
+              'Content-Type': 'application/x-ndjson; charset=utf-8',
+              'Cache-Control': 'no-store',
+              'X-Content-Type-Options': 'nosniff',
+            },
+          });
+        }
+
+        const result = await handleGitHubAnalysis({
+          githubUrl,
+          requestedBranch,
+          requestHeaders: request.headers,
+        });
+
+        return NextResponse.json(result, {
+          headers: {
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+            'X-Cache-Hit': String(Boolean(result.cached)),
+          },
+        });
+      }
+
       const blobUrl = typeof body?.blobUrl === 'string' ? body.blobUrl : null;
       if (!blobUrl || !isBlobUrl(blobUrl)) {
         return clientError('Invalid blob URL. Upload the file first, then analyze it.');
@@ -162,78 +274,33 @@ export async function POST(request: Request) {
     }
 
     const t0 = Date.now();
-    const { fileTree, files } = await parseProjectZip(buffer);
+    const codebase: CodebaseSummary = await parseProjectZip(buffer);
     const parseMs = Date.now() - t0;
 
-    if (files.length === 0) {
+    if (codebase.files.length === 0) {
       return clientError('No parseable source files found in the archive.');
     }
 
-    // Layer 2 cache: same code → skip Gemini entirely.
-    const codeHash = hashCodebase(files);
     const fileHash = hashFileBuffer(buffer);
-    const forwarded = request.headers.get('x-forwarded-for');
-    const userKey = (forwarded?.split(',')[0]?.trim() || request.headers.get('x-real-ip') || 'unknown').slice(0, 128);
-    void bumpUsage(`analyze:${userKey}`);
-    void logUpload({ codeHash, fileName: uploadFileName, fileSize: buffer.byteLength, blobUrl: blobUrlToCleanup });
-
-    const cached = await getCachedAnalysisByCodeHash(codeHash);
-    if (cached) {
-      const extracted = cached.extractedFiles ?? files;
-      logger.info('analyze', { message: 'Cache hit — skipping Gemini', codeHash: codeHash.slice(0, 12), files: files.length, parseMs });
-      return NextResponse.json(
-        { blueprint: cached.blueprint, extractedFiles: extracted, cached: true },
-        {
-          headers: {
-            'Cache-Control': 'no-store',
-            'X-Content-Type-Options': 'nosniff',
-            'X-Cache-Hit': 'true',
-          },
-        }
-      );
-    }
-
-    const { userPrompt, promptChars, includedFiles, totalFiles } = buildPrompt(files, fileTree);
-    const systemPrompt = buildSystemPrompt();
-
-    // Prompt-injection markers are logged for review but never reject the
-    // upload: the same phrases appear in legitimate security tooling and test
-    // code, and the untrusted-data trailers below make injection harmless.
-    if (detectPromptInjection(userPrompt)) {
-      logger.warn('analyze', 'Upload contains suspected prompt-injection content; proceeding with hardened prompt.');
-    }
-
-    logger.info('analyze', {
-      message: 'Calling Gemini',
+    const result = await runAnalysisPipeline({
+      codebase,
+      requestHeaders: request.headers,
       parseMs,
-      promptChars,
-      includedFiles,
-      totalFiles,
-      bufferBytes: buffer.byteLength,
+      sourceMeta: {
+        fileName: uploadFileName,
+        fileSize: buffer.byteLength,
+        blobUrl: blobUrlToCleanup,
+        fileHash,
+      },
     });
 
-    const tGen = Date.now();
-    const responseText = await generateAnalysisText({
-      systemInstruction: systemPrompt,
-      userPrompt,
+    return NextResponse.json(result, {
+      headers: {
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Cache-Hit': String(Boolean(result.cached)),
+      },
     });
-    const geminiMs = Date.now() - tGen;
-    logger.info('analyze', { message: 'Gemini done', geminiMs, parseMs, totalMs: Date.now() - t0 });
-
-    const architectureBlueprint = JSON.parse(responseText);
-    validateBlueprint(architectureBlueprint, files);
-    void saveCachedBlueprint(codeHash, architectureBlueprint, ANALYSIS_MODELS[0], fileHash, files);
-
-    return NextResponse.json(
-      { blueprint: architectureBlueprint, extractedFiles: files, cached: false },
-      {
-        headers: {
-          'Cache-Control': 'no-store',
-          'X-Content-Type-Options': 'nosniff',
-          'X-Cache-Hit': 'false',
-        },
-      }
-    );
   } catch (err) {
     logger.error('analyze', err);
     const { status, message } = publicError(err);
@@ -243,74 +310,6 @@ export async function POST(request: Request) {
       await deleteBlob(blobUrlToCleanup);
     }
   }
-}
-
-function validateBlueprint(
-  blueprint: unknown,
-  files: Array<{ path: string; content: string }>
-): asserts blueprint is import('@/types/analysis').ArchitectureBlueprint {
-  if (!blueprint || typeof blueprint !== 'object') {
-    throw new Error('Invalid blueprint payload.');
-  }
-  const candidate = blueprint as Record<string, unknown>;
-  if (typeof candidate.projectOverview !== 'string') throw new Error('Invalid projectOverview.');
-  if (!Array.isArray(candidate.entryPoints)) throw new Error('Invalid entryPoints.');
-  if (!Array.isArray(candidate.slides)) throw new Error('Invalid slides.');
-  if (!Array.isArray(candidate.quizzes)) throw new Error('Invalid quizzes.');
-
-  const filePaths = new Set(files.map((file) => file.path));
-  const fileLineCounts = new Map(files.map((file) => [file.path, file.content.split('\n').length]));
-
-  for (const slide of candidate.slides as Array<Record<string, unknown>>) {
-    if (typeof slide.targetFile === 'string') {
-      if (!filePaths.has(slide.targetFile)) {
-        slide.targetFile = matchClosestFile(slide.targetFile, filePaths);
-      }
-      const total = fileLineCounts.get(slide.targetFile as string) ?? 0;
-      const start = Number(slide.startLine) || 1;
-      const end = Number(slide.endLine) || Math.min(total, start + 50);
-      const safeStart = Math.max(1, Math.min(start, total || 1));
-      slide.startLine = safeStart;
-      slide.endLine = Math.max(safeStart, Math.min(end, total || safeStart));
-    }
-  }
-
-  // Quizzes are repaired defensively: incomplete or malformed questions are
-  // dropped, and any answer index outside the options list is clamped so the
-  // UI never renders an impossible or empty quiz card.
-  const quizzes = candidate.quizzes as Array<Record<string, unknown>>;
-  candidate.quizzes = quizzes.filter(
-    (quiz) =>
-      typeof quiz.question === 'string' &&
-      typeof quiz.explanation === 'string' &&
-      Array.isArray(quiz.options) &&
-      quiz.options.length >= 2 &&
-      quiz.options.every((option) => typeof option === 'string' && option.trim().length > 0)
-  );
-  for (const quiz of candidate.quizzes as Array<Record<string, unknown>>) {
-    const maxIndex = (quiz.options as string[]).length - 1;
-    if (
-      typeof quiz.correctAnswerIndex !== 'number' ||
-      !Number.isInteger(quiz.correctAnswerIndex) ||
-      quiz.correctAnswerIndex < 0 ||
-      quiz.correctAnswerIndex > maxIndex
-    ) {
-      quiz.correctAnswerIndex = 0;
-    }
-  }
-}
-
-function matchClosestFile(target: string, filePaths: Set<string>): string {
-  if (filePaths.has(target)) return target;
-  const lowered = target.toLowerCase();
-  for (const path of filePaths) {
-    if (path.toLowerCase() === lowered) return path;
-  }
-  const basename = lowered.split('/').pop() ?? lowered;
-  for (const path of filePaths) {
-    if (path.toLowerCase().endsWith(basename)) return path;
-  }
-  return target;
 }
 
 export function GET() {

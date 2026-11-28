@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowUpFromLine, FileArchive, Loader2, Sparkles } from 'lucide-react';
+import { FileArchive, Loader2, Sparkles } from 'lucide-react';
 import { upload } from '@vercel/blob/client';
 import { unzipSync, zipSync } from 'fflate';
 import { Button } from '@/components/ui/button';
@@ -213,7 +213,7 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
   };
 
   return (
-    <div className={cn('w-full', className)}>
+    <div className={cn('flex h-full w-full flex-col', className)}>
       <motion.div
         onDragOver={(e) => {
           e.preventDefault();
@@ -224,25 +224,30 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
         whileHover={{ scale: 1.01 }}
         whileTap={{ scale: 0.99 }}
         className={cn(
-          'group relative flex flex-col items-center justify-center gap-3 overflow-hidden rounded-xl border border-dashed border-white/15 bg-zinc-900/40 p-8 text-center backdrop-blur-md transition-colors',
+          'group relative flex h-full flex-col items-center justify-between gap-4 overflow-hidden rounded-xl border border-dashed border-white/15 bg-zinc-900/40 text-center backdrop-blur-md transition-colors hover:border-sky-400/35',
           isDragging && 'border-sky-400/60 bg-sky-500/5 shadow-[0_0_32px_rgba(56,189,248,0.15)]',
-          compact ? 'p-5' : 'p-10',
+          compact ? 'p-5' : 'p-7 sm:p-8',
           loading && 'pointer-events-none opacity-70'
         )}
       >
         {/* Grid backdrop inside dropzone */}
         <div className="bg-grid pointer-events-none absolute inset-0 opacity-20 [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]" />
 
-        <div className="relative grid h-12 w-12 place-items-center rounded-full bg-sky-500/10 text-sky-400 shadow-[0_0_20px_rgba(56,189,248,0.15)]">
-          {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ArrowUpFromLine className="h-5 w-5" />}
-        </div>
-        <div className="relative">
-          <p className="text-sm font-medium tracking-tight">
-            {statusText ?? (loading ? 'Analyzing your project…' : 'Drop your project ZIP here')}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            or click to browse — we filter out node_modules, .git, build outputs, and binaries.
-          </p>
+        <div className="relative flex flex-col items-center gap-3">
+          <div className="grid h-12 w-12 place-items-center rounded-full bg-sky-500/10 text-sky-400 shadow-[0_0_20px_rgba(56,189,248,0.15)]">
+            {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <FileArchive className="h-5 w-5" />}
+          </div>
+          <div>
+            <h2 className="text-base font-semibold tracking-tight">Upload ZIP</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {statusText ?? 'Import a codebase from your device.'}
+            </p>
+            {!statusText && (
+              <p className="mt-1.5 text-[11px] text-muted-foreground/80">
+                Drop your .zip archive or browse — filters node_modules, .git, and binaries.
+              </p>
+            )}
+          </div>
         </div>
         <AnimatePresence>
           {progress !== null && (
@@ -265,7 +270,7 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
             <div className="h-1.5 w-full animate-pulse rounded-full bg-white/5" />
           </div>
         )}
-        <div className="relative flex items-center gap-2">
+        <div className="relative flex flex-col items-center gap-2">
           <Button
             type="button"
             variant="cta"
@@ -276,7 +281,7 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
             <FileArchive className="h-4 w-4" />
             Select ZIP
           </Button>
-          <span className="font-mono text-xs text-muted-foreground">Up to 500MB · ⌘K in workspace</span>
+          <span className="font-mono text-[11px] text-muted-foreground">Up to 500MB · ⌘K in workspace</span>
         </div>
         <input
           ref={inputRef}

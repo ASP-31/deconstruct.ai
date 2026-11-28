@@ -101,6 +101,7 @@ export interface ParseLimits {
   maxTotalBytes?: number;
   maxFileCount?: number;
   maxPathLength?: number;
+  stripTopLevelDir?: boolean;
 }
 
 export class UnsafeArchiveError extends Error {
@@ -139,18 +140,27 @@ export async function parseProjectZip(
       throw new UnsafeArchiveError('Archive contains an entry with an invalid path length.');
     }
 
-    const relativePath = normalizeArchivePath(rawPath);
-    const segments = relativePath.split('/').filter((segment) => segment && segment !== '.');
-    if (segments.length === 0 || hasTraversal(segments)) {
+    const normalizedRaw = normalizeArchivePath(rawPath);
+    const rawSegments = normalizedRaw.split('/').filter((segment) => segment && segment !== '.');
+    if (rawSegments.length === 0 || hasTraversal(rawSegments)) {
       throw new UnsafeArchiveError(
         'Archive contains a path traversal sequence and was rejected.'
       );
     }
 
+    const effectiveSegments =
+      limits.stripTopLevelDir && rawSegments.length > 1 ? rawSegments.slice(1) : rawSegments;
+    const relativePath = effectiveSegments.join('/');
+    if (!relativePath) continue;
+
     if (shouldSkipArchivePath(relativePath)) continue;
 
+    // Check the declared size and global budgets before decompressing so a
+    // hostile archive cannot make us inflate entries we will discard anyway.
     const headerSize = entry.header.size;
     if (headerSize > maxEntryBytes) continue;
+    if (files.length >= maxFileCount) break;
+    if (totalBytes + headerSize > maxTotalBytes) continue;
 
     let data: Buffer;
     try {
@@ -161,13 +171,7 @@ export async function parseProjectZip(
 
     if (data.length > maxEntryBytes) continue;
     if (!isProbablyText(data)) continue;
-
-    if (files.length >= maxFileCount) {
-      break;
-    }
-    if (totalBytes + data.length > maxTotalBytes) {
-      continue;
-    }
+    if (totalBytes + data.length > maxTotalBytes) break;
 
     totalBytes += data.length;
     structuralPaths.push(relativePath);
