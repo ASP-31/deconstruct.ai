@@ -1,9 +1,9 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { FileArchive, Loader2, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import { CheckCircle2, FileArchive, Loader2, Sparkles } from 'lucide-react';
 import { upload } from '@vercel/blob/client';
 import { unzipSync, zipSync } from 'fflate';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,18 @@ const DIRECT_LIMIT = 4 * 1024 * 1024;
 const CLIENT_FILTER_MIN_BYTES = 512 * 1024;
 const CLIENT_FILTER_MAX_BYTES = 150 * 1024 * 1024;
 const MAX_ENTRY_BYTES = 512 * 1024;
+
+type UploadStage = 'cache' | 'filter' | 'upload' | 'analyze';
+
+const STAGE_LABELS: Record<UploadStage, string> = {
+  cache: 'Checking cache',
+  filter: 'Filtering archive',
+  upload: 'Uploading archive',
+  analyze: 'Analyzing architecture',
+};
+
+const DIRECT_STAGES: UploadStage[] = ['cache', 'filter', 'analyze'];
+const UPLOAD_STAGES: UploadStage[] = ['cache', 'filter', 'upload', 'analyze'];
 
 /**
  * Strips node_modules, .git, build outputs, lockfiles, and binaries in the
@@ -59,6 +71,19 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
   const [loading, setLoading] = useState(false);
   const [statusText, setStatusText] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
+  const [stage, setStage] = useState<UploadStage | null>(null);
+  const [usesUpload, setUsesUpload] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+
+  useEffect(() => {
+    if (!loading) return;
+    const started = Date.now();
+    const timer = window.setInterval(
+      () => setElapsed(Math.floor((Date.now() - started) / 1000)),
+      1000
+    );
+    return () => window.clearInterval(timer);
+  }, [loading]);
 
   const requestAnalysis = useCallback(
     async (init: RequestInit, label: string) => {
@@ -126,15 +151,20 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
 
       setLoading(true);
       setProgress(null);
+      setElapsed(0);
+      setUsesUpload(false);
+      setStage('cache');
 
       try {
         setStatusText('Checking cache…');
         if (await checkCache(file)) return;
 
+        setStage('filter');
         setStatusText('Filtering archive…');
         const uploadFile = await filterZipInBrowser(file);
 
         if (uploadFile.size <= DIRECT_LIMIT) {
+          setStage('analyze');
           const formData = new FormData();
           formData.append('file', uploadFile);
 
@@ -164,6 +194,8 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
           throw new Error(lastError);
         }
 
+        setUsesUpload(true);
+        setStage('upload');
         setStatusText('Uploading large file to Blob…');
         const timestamp = Date.now();
         const random = Math.random().toString(36).substring(2, 10);
@@ -178,6 +210,7 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
           },
         });
         setProgress(null);
+        setStage('analyze');
         setStatusText('Analyzing your project…');
         await requestAnalysis(
           {
@@ -195,6 +228,7 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
         }
       } finally {
         setLoading(false);
+        setStage(null);
         setStatusText(null);
         setProgress(null);
         if (inputRef.current) {
@@ -212,6 +246,9 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
     if (file) void handleFile(file);
   };
 
+  const stages = usesUpload ? UPLOAD_STAGES : DIRECT_STAGES;
+  const stageIndex = stage ? stages.indexOf(stage) : -1;
+
   return (
     <div className={cn('flex h-full w-full flex-col', className)}>
       <motion.div
@@ -219,7 +256,9 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
           e.preventDefault();
           setIsDragging(true);
         }}
-        onDragLeave={() => setIsDragging(false)}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsDragging(false);
+        }}
         onDrop={onDrop}
         whileHover={{ scale: 1.01 }}
         whileTap={{ scale: 0.99 }}
@@ -227,7 +266,7 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
           'group relative flex h-full flex-col items-center justify-between gap-4 overflow-hidden rounded-xl border border-dashed border-white/15 bg-zinc-900/40 text-center backdrop-blur-md transition-colors hover:border-sky-400/35',
           isDragging && 'border-sky-400/60 bg-sky-500/5 shadow-[0_0_32px_rgba(56,189,248,0.15)]',
           compact ? 'p-5' : 'p-7 sm:p-8',
-          loading && 'pointer-events-none opacity-70'
+          loading && 'pointer-events-none'
         )}
       >
         {/* Grid backdrop inside dropzone */}
@@ -249,25 +288,38 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
             )}
           </div>
         </div>
-        <AnimatePresence>
-          {progress !== null && (
-            <motion.div
-              key="progress"
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="relative w-full max-w-xs"
-            >
-              <Progress value={progress} className="h-1.5" />
-            </motion.div>
-          )}
-        </AnimatePresence>
-        {loading && progress === null && (
-          <div className="relative grid w-full max-w-xs gap-2" aria-label="Analyzing">
-            <div className="h-1.5 w-full animate-pulse rounded-full bg-white/10">
-              <div className="glow h-full w-2/3 rounded-full" />
-            </div>
-            <div className="h-1.5 w-full animate-pulse rounded-full bg-white/5" />
+        {loading && stage && (
+          <div className="relative w-full max-w-xs rounded-lg border border-white/10 bg-zinc-950/60 p-3 text-left">
+            {progress !== null && <Progress value={progress} className="mb-2.5 h-1.5" />}
+            <ul className="space-y-1 text-[11px]">
+              {stages.map((s, idx) => {
+                const done = idx < stageIndex;
+                const active = s === stage;
+                return (
+                  <li
+                    key={s}
+                    className={cn(
+                      'flex items-center gap-1.5',
+                      active && 'font-medium text-sky-300',
+                      done && 'text-emerald-400/90',
+                      !active && !done && 'text-muted-foreground/60'
+                    )}
+                  >
+                    {done ? (
+                      <CheckCircle2 className="h-3 w-3 shrink-0" />
+                    ) : active ? (
+                      <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+                    ) : (
+                      <span className="h-3 w-3 shrink-0 rounded-full border border-white/20" />
+                    )}
+                    <span className="flex-1">{STAGE_LABELS[s]}</span>
+                    {active && elapsed > 0 && (
+                      <span className="font-mono tabular-nums text-muted-foreground">{elapsed}s</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         )}
         <div className="relative flex flex-col items-center gap-2">
@@ -281,7 +333,7 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
             <FileArchive className="h-4 w-4" />
             Select ZIP
           </Button>
-          <span className="font-mono text-[11px] text-muted-foreground">Up to 500MB · ⌘K in workspace</span>
+          <span className="font-mono text-[11px] text-muted-foreground">Up to 500MB · ⌘K / Ctrl K in workspace</span>
         </div>
         <input
           ref={inputRef}
@@ -296,7 +348,7 @@ export function UploadZone({ compact = false, className }: UploadZoneProps) {
         {isDragging && <div className="pointer-events-none absolute inset-0 rounded-xl ring-2 ring-sky-400/40" />}
         <Sparkles className="pointer-events-none absolute right-4 top-4 h-4 w-4 text-sky-400/60" />
       </motion.div>
-      {error && <p className="mt-2 text-center text-xs text-destructive">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-center text-xs text-destructive">{error}</p>}
     </div>
   );
 }

@@ -17,7 +17,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`dark ${inter.variable} ${jetbrains.variable}`}>
+    <html
+      lang="en"
+      data-scroll-behavior="smooth"
+      className={`dark scroll-smooth ${inter.variable} ${jetbrains.variable}`}
+    >
       <body className="min-h-screen bg-[#09090b] font-sans antialiased">
         {children}
       </body>

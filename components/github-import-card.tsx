@@ -283,7 +283,7 @@ export function GitHubImportCard({ compact = false, className }: GitHubImportCar
           <div>
             <h2 className="text-base font-semibold tracking-tight">Import from GitHub</h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              {statusText ?? 'Analyse a repository directly using its URL.'}
+              {statusText ?? 'Analyze a repository directly using its URL.'}
             </p>
           </div>
         </div>
@@ -397,7 +397,7 @@ export function GitHubImportCard({ compact = false, className }: GitHubImportCar
                     downloading: 'Downloading source files',
                     filtering: 'Filtering unnecessary files',
                     preparing: 'Preparing codebase',
-                    analyzing: 'Analysing architecture',
+                    analyzing: 'Analyzing architecture',
                     generating: 'Generating learning experience',
                   };
                   return (
@@ -437,12 +437,12 @@ export function GitHubImportCard({ compact = false, className }: GitHubImportCar
                 {analyzing ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Analysing…
+                    Analyzing…
                   </>
                 ) : (
                   <>
                     <Github className="h-4 w-4" />
-                    Analyse Repository
+                    Analyze Repository
                   </>
                 )}
               </Button>

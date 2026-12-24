@@ -1,6 +1,6 @@
 'use client';
 
-import { memo } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, FileCode2, Sparkles } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -22,9 +22,15 @@ export const SlideCard = memo(function SlideCard({ slide, index, active, resolve
   const safeTitle = sanitizeMultiline(slide.title, 200);
   const safeDescription = sanitizeMultiline(slide.description, 4000);
   const safePath = sanitizeFilePath(slide.targetFile);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (active) cardRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [active]);
 
   return (
     <motion.div
+      ref={cardRef}
       layout
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
