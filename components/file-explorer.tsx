@@ -45,7 +45,7 @@ export const FileExplorer = memo(function FileExplorer({ tree, activePath, onSel
   }, [tree, isOpen]);
 
   return (
-    <div className="h-full overflow-y-auto px-6 py-8">
+    <div className="h-full overflow-y-auto px-4 py-6">
       {rows.map(({ node, depth, open }) => {
         const active = activePath === node.path;
         return (
@@ -54,15 +54,21 @@ export const FileExplorer = memo(function FileExplorer({ tree, activePath, onSel
             type="button"
             aria-expanded={node.isDirectory ? open : undefined}
             onClick={() => (node.isDirectory ? toggle(node.path) : onSelect(node))}
-            style={{ paddingLeft: depth * 16 }}
+            style={{ paddingLeft: depth * 18 + 12 }}
             className={cn(
-              'block w-full py-0.5 text-left text-base leading-snug transition-colors',
-              node.isDirectory ? 'text-ink' : 'text-muted',
-              active && 'text-accent'
+              'flex w-full items-baseline gap-2 py-1 pr-4 text-left text-base leading-snug transition-colors',
+              node.isDirectory
+                ? 'font-medium text-ink hover:bg-inset/60'
+                : 'text-muted hover:bg-inset/60 hover:text-ink',
+              active && 'bg-inset font-medium text-accent hover:text-accent'
             )}
           >
-            {node.name}
-            {node.isDirectory && (open ? ' −' : ' +')}
+            {node.isDirectory && (
+              <span className="inline-block w-3 text-sm text-subtle" aria-hidden="true">
+                {open ? '▾' : '▸'}
+              </span>
+            )}
+            <span className="truncate">{node.name}</span>
           </button>
         );
       })}

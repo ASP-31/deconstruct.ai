@@ -5,11 +5,14 @@
 @layer base {
   :root {
     --paper: 246 243 236;
+    --raised: 239 234 225;
+    --inset: 224 214 197;
+    --inset-strong: 214 201 180;
     --ink: 28 26 23;
-    --muted: 107 102 94;
-    --faint: 168 162 154;
-    --accent: 154 74 47;
-    --danger: 163 58 44;
+    --muted: 88 83 76;
+    --subtle: 110 104 95;
+    --accent: 138 60 36;
+    --danger: 150 44 32;
   }
 
   * {
@@ -26,7 +29,7 @@
   }
 
   ::selection {
-    background: rgba(154, 74, 47, 0.18);
+    background: rgba(138, 60, 36, 0.18);
   }
 
   :focus-visible {
@@ -36,23 +39,13 @@
 }
 
 .deconstruct-highlight-line {
-  background: rgba(154, 74, 47, 0.1);
+  background: rgba(138, 60, 36, 0.1);
 }
 .deconstruct-highlight-margin {
-  background: rgba(154, 74, 47, 0.16);
+  background: rgba(138, 60, 36, 0.15);
   border-left: 2px solid rgb(var(--accent));
 }
 
-.monaco-editor,
-.monaco-editor-background,
-.monaco-editor .margin,
-.monaco-editor .line-numbers,
-.monaco-editor .view-lines {
-  background: rgb(var(--paper)) !important;
-}
 .monaco-editor .margin {
   box-shadow: none !important;
-}
-.monaco-editor .line-numbers {
-  color: rgb(var(--faint)) !important;
 }

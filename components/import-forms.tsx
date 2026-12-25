@@ -7,6 +7,9 @@ import { unzipSync, zipSync } from 'fflate';
 import { saveAnalysis } from '@/lib/analysis-cache';
 import { normalizeArchivePath, shouldSkipArchivePath } from '@/lib/archive-filter';
 import { parseGitHubUrl } from '@/lib/github-url';
+import { Button } from '@/components/ui/button';
+import { FieldInput, FieldLabel } from '@/components/ui/field';
+import { Surface } from '@/components/ui/surface';
 import type { AnalysisResult } from '@/types/analysis';
 
 const MAX_BYTES = 500 * 1024 * 1024;
@@ -347,19 +350,19 @@ export function ImportForms() {
   }, [url, selectedBranch, router]);
 
   return (
-    <section
-      className={`flex flex-col gap-12 p-8 transition-colors sm:p-10 ${
-        dragging ? 'bg-[#e7dfd0]' : 'bg-[#f0ebe1]'
-      }`}
+    <Surface
+      tone={dragging ? 'inset' : 'raised'}
+      padding="md"
+      className="flex flex-col gap-12"
     >
       <div className="flex flex-col items-start gap-3">
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={loading}
-          className="group flex flex-col items-start gap-3 text-left"
+          className="group flex flex-col items-start gap-3 text-left disabled:opacity-55"
         >
-          <span className="bg-ink px-5 py-2.5 text-base text-paper transition-colors group-hover:bg-accent disabled:opacity-50">
+          <span className="bg-ink px-5 py-2.5 text-base font-medium text-paper transition-colors group-hover:bg-accent">
             Choose a .zip file
           </span>
           <span className="text-base text-muted">or drop an archive here</span>
@@ -383,10 +386,10 @@ export function ImportForms() {
         }}
         className="flex w-full flex-col items-start gap-4"
       >
-        <label htmlFor="github-repo-url" className="text-base text-muted">
+        <FieldLabel htmlFor="github-repo-url">
           GitHub repository URL
-        </label>
-        <input
+        </FieldLabel>
+        <FieldInput
           id="github-repo-url"
           type="url"
           inputMode="url"
@@ -402,7 +405,6 @@ export function ImportForms() {
           placeholder="https://github.com/owner/repository"
           aria-invalid={Boolean(error)}
           aria-describedby={error ? 'import-error' : undefined}
-          className="h-12 w-full border-b border-faint bg-transparent text-lg text-ink outline-none placeholder:text-faint focus:border-accent disabled:opacity-50"
         />
         {metadata && !loading && (
           <p className="text-base text-muted">
@@ -433,13 +435,9 @@ export function ImportForms() {
             )}
           </p>
         )}
-        <button
-          type="submit"
-          disabled={loading || !url.trim()}
-          className="bg-ink px-5 py-2.5 text-base text-paper transition-colors hover:bg-accent disabled:opacity-55"
-        >
+        <Button type="submit" disabled={loading || !url.trim()}>
           Analyze
-        </button>
+        </Button>
       </form>
 
       {status && <p className="text-base text-muted">{status}</p>}
@@ -448,6 +446,6 @@ export function ImportForms() {
           {error}
         </p>
       )}
-    </section>
+    </Surface>
   );
 }
