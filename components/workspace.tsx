@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion';
+import { DependencyExplorer } from '@/components/dependency-explorer';
 import { ArchitectureFlow } from '@/components/architecture-flow';
 import { FileExplorer } from '@/components/file-explorer';
 import { MonacoViewer } from '@/components/monaco-viewer';
@@ -88,6 +89,7 @@ export function Workspace() {
   } | null>(null);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerWidth, setDrawerWidth] = useState(58);
   const [showFiles, setShowFiles] = useState(false);
   const [contentsOpen, setContentsOpen] = useState(false);
   const overviewRef = useRef<HTMLDivElement | null>(null);
@@ -450,6 +452,7 @@ export function Workspace() {
           </Surface>
 
           <ArchitectureFlow slides={blueprint.slides} onSelect={handleJumpToSlide} />
+          <DependencyExplorer files={extractedFiles} onOpen={openPath} />
 
           <div className="mt-16 space-y-16">
             {blueprint.slides.map((slide, index) => {
@@ -548,8 +551,26 @@ export function Workspace() {
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[min(58vw,780px)] flex-col bg-raised shadow-drawer"
+              style={{ '--drawer-width': drawerWidth + 'vw' } as React.CSSProperties}
+              className="fixed inset-y-0 right-0 z-40 flex w-full min-w-[min(100vw,360px)] md:w-[var(--drawer-width)] flex-col bg-raised shadow-drawer"
             >
+              <div role="separator" aria-label="Resize code panel" aria-orientation="vertical"
+                aria-valuemin={35} aria-valuemax={90} aria-valuenow={drawerWidth} tabIndex={0}
+                className="absolute inset-y-0 left-0 hidden w-2 cursor-col-resize touch-none hover:bg-accent/30 focus-visible:bg-accent md:block"
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                    event.preventDefault();
+                    setDrawerWidth(w => Math.max(35, Math.min(90, w + (event.key === 'ArrowLeft' ? 5 : -5))));
+                  }
+                }}
+                onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)}
+                onPointerMove={event => {
+                  if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                    setDrawerWidth(Math.max(35, Math.min(90, Math.round(100 * (window.innerWidth - event.clientX) / window.innerWidth))));
+                  }
+                }}
+                onPointerUp={event => event.currentTarget.releasePointerCapture(event.pointerId)}
+              />
               <div className="flex items-baseline justify-between gap-6 px-10 py-8">
                 <p className="min-w-0 flex-1 truncate font-mono text-sm font-medium text-muted">
                   {activeFile ? sanitizeFilePath(activeFile.path) : showFiles ? 'Files' : 'Code'}
