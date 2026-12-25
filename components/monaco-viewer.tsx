@@ -26,6 +26,7 @@ export function MonacoViewer({
   const monacoRef = useRef<typeof Monaco | null>(null);
   const decorationsRef = useRef<string[]>([]);
   const [ready, setReady] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,38 +42,28 @@ export function MonacoViewer({
     };
   }, []);
 
-  useEffect(() => {
-    if (editorRef.current) {
-      editorRef.current.updateOptions({ minimap: { enabled: false } });
-    }
-  }, []);
-
   const resolvedLanguage = language ?? detectLanguageFromPath(path);
 
   const handleMount = (editor: Monaco.editor.IStandaloneCodeEditor, monaco: typeof Monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
+    setMounted(true);
     editor.updateOptions({
       readOnly: true,
-      fontSize: 13,
-      fontLigatures: true,
-      fontFamily: 'JetBrains Mono, Fira Code, monospace',
+      fontSize: 14,
+      fontFamily: 'Consolas, Menlo, monospace',
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
-      smoothScrolling: true,
-      renderLineHighlight: 'line',
+      renderLineHighlight: 'none',
       lineNumbers: 'on',
-      lineNumbersMinChars: 5,
-      lineDecorationsWidth: 12,
+      lineNumbersMinChars: 3,
       glyphMargin: true,
       wordWrap: 'on',
-      padding: { top: 12, bottom: 12 },
+      padding: { top: 16, bottom: 16 },
       automaticLayout: true,
       contextmenu: false,
       occurrencesHighlight: 'off',
       selectionHighlight: false,
-      cursorBlinking: 'phase',
-      cursorSmoothCaretAnimation: 'on',
       renderWhitespace: 'none',
       scrollbar: { vertical: 'auto', horizontal: 'auto', useShadows: false },
     });
@@ -100,37 +91,24 @@ export function MonacoViewer({
     if (highlightLines) {
       editor.revealLineInCenterIfOutsideViewport(safeStart);
     }
-  }, [highlightLines, value, path]);
+  }, [mounted, highlightLines, value, path]);
 
   return (
-    <div className={`editor-shell relative h-full w-full overflow-hidden ${className ?? ''}`}>
+    <div className={`h-full w-full overflow-hidden ${className ?? ''}`}>
       {!ready ? (
-        <SkeletonEditor />
+        <p className="p-8 text-muted">Loading…</p>
       ) : (
         <Editor
           height="100%"
           path={path}
           value={value}
           language={resolvedLanguage}
-          theme="vs-dark"
+          theme="vs"
           onMount={handleMount}
-          loading={<SkeletonEditor />}
+          loading={<p className="p-8 text-muted">Loading…</p>}
           options={{ readOnly: true, domReadOnly: true }}
         />
       )}
-    </div>
-  );
-}
-
-function SkeletonEditor() {
-  return (
-    <div className="flex h-full flex-col gap-2 p-4" aria-busy="true" aria-label="Loading editor">
-      <div className="h-4 w-2/5 animate-pulse rounded bg-white/10" />
-      <div className="h-4 w-4/5 animate-pulse rounded bg-white/10" />
-      <div className="h-4 w-3/5 animate-pulse rounded bg-white/10" />
-      <div className="h-4 w-full animate-pulse rounded bg-white/5" />
-      <div className="h-4 w-2/3 animate-pulse rounded bg-white/10" />
-      <div className="h-4 w-1/2 animate-pulse rounded bg-white/10" />
     </div>
   );
 }

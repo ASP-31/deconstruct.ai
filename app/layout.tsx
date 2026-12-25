@@ -1,14 +1,17 @@
 import type { Metadata } from 'next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { Newsreader } from 'next/font/google';
 import './globals.css';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
-const jetbrains = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono', display: 'swap' });
+const newsreader = Newsreader({
+  subsets: ['latin'],
+  variable: '--font-serif',
+  display: 'swap',
+  style: ['normal', 'italic'],
+});
 
 export const metadata: Metadata = {
-  title: 'Deconstruct.ai — Understand any codebase visually',
-  description:
-    'An AI-powered reverse engineering platform that transforms unfamiliar codebases into an interactive learning experience.',
+  title: 'Deconstruct.ai',
+  description: 'Read any codebase.',
 };
 
 export default function RootLayout({
@@ -17,8 +20,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`dark ${inter.variable} ${jetbrains.variable}`}>
-      <body className="min-h-screen bg-[#09090b] font-sans antialiased">
+    <html lang="en" className={newsreader.variable}>
+      <body className="min-h-screen bg-paper font-serif text-ink antialiased">
         {children}
       </body>
     </html>

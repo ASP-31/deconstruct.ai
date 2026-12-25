@@ -1,34 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
-import {
-  ArrowLeft,
-  BookOpen,
-  CheckCircle2,
-  Compass,
-  FileCode2,
-  GraduationCap,
-  Layout,
-  Loader2,
-  Network,
-  Search,
-  Sparkles,
-} from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Separator } from '@/components/ui/separator';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { FileExplorer } from '@/components/file-explorer';
 import { MonacoViewer } from '@/components/monaco-viewer';
-import { SlideCard } from '@/components/slide-card';
-import { QuizCard } from '@/components/quiz-card';
-import { ImportHub } from '@/components/import-hub';
-import { CommandPalette } from '@/components/command-palette';
+import { ImportForms } from '@/components/import-forms';
+import { CommandPalette, type Destination } from '@/components/command-palette';
 import { buildFileTree, type FileNode } from '@/utils/file-tree';
 import { detectLanguageFromPath } from '@/utils/language';
 import { sanitizeMultiline, sanitizeFilePath } from '@/utils/sanitize';
@@ -104,9 +81,11 @@ export function Workspace() {
     endLine: number;
   } | null>(null);
   const [cmdOpen, setCmdOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'overview' | 'slides' | 'quizzes'>('slides');
-  const [showExplorer, setShowExplorer] = useState(true);
-  const [showRight, setShowRight] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [showFiles, setShowFiles] = useState(false);
+  const overviewRef = useRef<HTMLDivElement | null>(null);
+  const questionsRef = useRef<HTMLDivElement | null>(null);
+  const slideRefs = useRef<(HTMLElement | null)[]>([]);
 
   useEffect(() => {
     const stored = loadAnalysis();
@@ -125,17 +104,6 @@ export function Workspace() {
     if (first) {
       setActiveFile({ ...first, language: detectLanguageFromPath(first.path) });
     }
-  }, []);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setCmdOpen((v) => !v);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   const tree = useMemo(() => {
@@ -174,325 +142,319 @@ export function Workspace() {
     [fileByPath, resolvedFiles]
   );
 
+  const openCode = useCallback((file: ResolvedFile | null, highlight: { startLine: number; endLine: number } | null) => {
+    setActiveFile(file);
+    setActiveHighlight(highlight);
+    setShowFiles(false);
+    setDrawerOpen(true);
+  }, []);
+
   const handleSelectNode = useCallback((node: FileNode) => {
     if (node.isDirectory || !node.file) return;
-    const resolved: ResolvedFile = {
-      ...node.file,
-      language: detectLanguageFromPath(node.file.path),
-    };
-    setActiveFile(resolved);
-    setActiveHighlight(null);
-  }, []);
+    openCode({ ...node.file, language: detectLanguageFromPath(node.file.path) }, null);
+  }, [openCode]);
 
   const handleJumpToSlide = useCallback(
     (slide: ArchitectureSlide, index: number) => {
-      const file = findFileForSlide(slide);
-      if (file) setActiveFile(file);
       setActiveSlideIndex(index);
-      setActiveHighlight(file ? { startLine: slide.startLine, endLine: slide.endLine } : null);
+      const file = findFileForSlide(slide);
+      openCode(file, file ? { startLine: slide.startLine, endLine: slide.endLine } : null);
     },
-    [findFileForSlide]
+    [findFileForSlide, openCode]
+  );
+
+  const handleJump = useCallback((destination: Destination) => {
+    setDrawerOpen(false);
+    const target = destination === 'overview' ? overviewRef.current : questionsRef.current;
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+      if (e.key === 'Escape' && drawerOpen && !cmdOpen) setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawerOpen, cmdOpen]);
+
+  const slides = useMemo(() => data?.blueprint.slides ?? [], [data]);
+
+  useEffect(() => {
+    if (!data || cmdOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest(
+          'input, textarea, select, [contenteditable="true"], .monaco-editor, [role="dialog"]'
+        )
+      ) {
+        return;
+      }
+      const next = activeSlideIndex + (e.key === 'ArrowRight' ? 1 : -1);
+      if (next < 0 || next >= slides.length) return;
+      e.preventDefault();
+      const slide = slides[next];
+      const file = findFileForSlide(slide);
+      setActiveSlideIndex(next);
+      slideRefs.current[next]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (drawerOpen) openCode(file, file ? { startLine: slide.startLine, endLine: slide.endLine } : null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [data, cmdOpen, activeSlideIndex, slides, findFileForSlide, drawerOpen, openCode]);
+
+  const chrome = (
+    <header className="mx-auto flex max-w-5xl items-baseline justify-between px-8 py-10 sm:px-14">
+      <Link href="/" className="text-lg transition-colors hover:text-accent">
+        Deconstruct.ai
+      </Link>
+      {data && (
+        <nav className="flex items-baseline gap-8 text-base">
+          <button
+            type="button"
+            onClick={() => {
+              setShowFiles(true);
+              setDrawerOpen(true);
+            }}
+            className="text-muted transition-colors hover:text-accent"
+          >
+            Files
+          </button>
+          <button
+            type="button"
+            onClick={() => setCmdOpen(true)}
+            className="text-muted transition-colors hover:text-accent"
+          >
+            Search
+          </button>
+        </nav>
+      )}
+    </header>
   );
 
   if (!data) {
     return (
-      <div className="mx-auto flex min-h-screen max-w-4xl flex-col items-center justify-center gap-6 px-6 py-12 text-center">
-        <div className="grid h-12 w-12 place-items-center rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 text-white shadow-[0_0_32px_rgba(56,189,248,0.3)]">
-          <Sparkles className="h-6 w-6" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">No analysis loaded</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Upload a project ZIP or import a public GitHub repository to generate a structured learning session.
-          </p>
-        </div>
-        <ImportHub />
-        <Button asChild variant="ghost" size="sm">
-          <Link href="/">
-            <ArrowLeft className="h-4 w-4" />
-            Back to home
-          </Link>
-        </Button>
+      <div className="min-h-screen bg-paper text-ink">
+        {chrome}
+        <main className="mx-auto max-w-[68ch] px-8 pb-40 pt-24 sm:px-14">
+          <p className="text-xl text-muted">No analysis loaded.</p>
+          <div className="mt-16 max-w-lg">
+            <ImportForms />
+          </div>
+        </main>
       </div>
     );
   }
 
   const { blueprint, extractedFiles } = data;
-  const slides = blueprint.slides;
-  const activeSlide = slides[activeSlideIndex];
-  const safeHeaderPath = activeFile ? sanitizeFilePath(activeFile.path) : '';
 
   return (
-    <TooltipProvider>
-      <div className="flex h-screen w-full flex-col overflow-hidden bg-[#09090b] text-foreground">
-        <header className="flex shrink-0 items-center justify-between border-b border-white/10 bg-zinc-900/40 px-4 py-3 backdrop-blur-md">
-          <div className="flex items-center gap-3">
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/">
-                <ArrowLeft className="h-4 w-4" />
-                Home
-              </Link>
-            </Button>
-            <Separator orientation="vertical" className="h-5" />
-            <div className="flex items-center gap-2">
-              <div className="grid h-8 w-8 place-items-center rounded-md bg-gradient-to-br from-sky-400 to-indigo-500 text-white shadow-[0_0_16px_rgba(56,189,248,0.25)]">
-                <Sparkles className="h-4 w-4" />
-              </div>
-              <div className="leading-tight">
-                <p className="text-sm font-semibold tracking-tight">Deconstruct Workspace</p>
-                <p className="font-mono text-[11px] text-muted-foreground">
-                  {extractedFiles.length} files · {slides.length} slides · {blueprint.quizzes.length} quizzes
+    <div className="min-h-screen bg-paper text-ink">
+      {chrome}
+
+      <main className="mx-auto max-w-[68ch] px-8 pb-28 pt-12 sm:px-14">
+        <div ref={overviewRef} className="scroll-mt-16">
+          <p className="whitespace-pre-wrap break-words text-xl leading-relaxed sm:text-2xl">
+            {blueprint.projectOverview}
+          </p>
+          {blueprint.entryPoints.length > 0 && (
+            <ul className="mt-10 space-y-1 text-base text-muted">
+              {blueprint.entryPoints.map((entry) => (
+                <li key={entry}>{entry}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="mt-24 space-y-24">
+          {blueprint.slides.map((slide, index) => {
+            const safeTitle = sanitizeMultiline(slide.title, 200);
+            const safeDescription = sanitizeMultiline(slide.description, 4000);
+            const safePath = sanitizeFilePath(slide.targetFile);
+            return (
+              <section
+                key={`${slide.targetFile}-${index}`}
+                ref={(el) => { slideRefs.current[index] = el; }}
+              >
+                <h2 className="text-3xl font-normal leading-snug tracking-tight">
+                  {safeTitle}
+                </h2>
+                <p className="mt-5 whitespace-pre-wrap break-words text-lg leading-relaxed text-ink/90">
+                  {safeDescription}
                 </p>
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={() => setCmdOpen(true)}>
-                  <Search className="h-4 w-4" />
-                  <span className="text-muted-foreground">Search</span>
-                  <kbd className="ml-2 rounded border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">⌘K</kbd>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Command palette — jump to file/slide</TooltipContent>
-            </Tooltip>
-            <Button variant="ghost" size="sm" onClick={() => setShowExplorer((v) => !v)} className="hidden md:inline-flex">
-              Explorer
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setShowRight((v) => !v)} className="hidden md:inline-flex">
-              Panel
-            </Button>
-            <span className="hidden text-xs text-muted-foreground lg:inline">
-              {blueprint.entryPoints.length} entry points
-            </span>
-          </div>
-        </header>
-
-        <ResizablePanelGroup direction="horizontal" className="min-h-0 w-full flex-1 overflow-hidden">
-          <AnimatePresence initial={false}>
-            {showExplorer && (
-              <ResizablePanel defaultSize={20} minSize={12} maxSize={35}>
-                <motion.aside
-                  initial={{ opacity: 0, x: -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -8 }}
-                  transition={{ duration: 0.2 }}
-                  className="flex h-full min-h-0 min-w-0 shrink-0 flex-col overflow-hidden border-r border-white/10 bg-zinc-900/30 backdrop-blur-md"
-                >
-                  <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    <FileCode2 className="h-3.5 w-3.5" />
-                    File Explorer
-                  </div>
-                  <div className="min-h-0 flex-1">
-                    {tree && (
-                      <FileExplorer
-                        tree={tree}
-                        activePath={activeFile?.path ?? null}
-                        onSelect={handleSelectNode}
-                      />
-                    )}
-                  </div>
-                </motion.aside>
-              </ResizablePanel>
-            )}
-          </AnimatePresence>
-          <ResizableHandle withHandle={showExplorer && showRight} />
-
-          <ResizablePanel defaultSize={showRight ? 55 : 80} minSize={30}>
-            <section className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-[#0a0a0a]">
-              <div className="flex shrink-0 items-center justify-between border-b border-white/10 bg-zinc-900/30 px-4 py-2 text-xs backdrop-blur-md">
-                <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <FileCode2 className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-                  <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">
-                    {safeHeaderPath || 'Select a file to inspect'}
-                  </span>
-                </div>
-                {activeHighlight && (
-                  <span className="ml-3 shrink-0 font-mono text-sky-400">
-                    L{activeHighlight.startLine}–L{activeHighlight.endLine}
-                  </span>
-                )}
-              </div>
-              <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-[#0a0a0a]">
-                {activeFile ? (
-                  <MonacoViewer
-                    value={activeFile.content}
-                    language={activeFile.language}
-                    path={activeFile.path}
-                    highlightLines={activeHighlight}
-                  />
-                ) : (
-                  <EmptyEditor
-                    onPickFirstFile={() => {
-                      if (resolvedFiles && resolvedFiles.length > 0) {
-                        setActiveFile(resolvedFiles[0]);
-                      }
-                    }}
-                    hasFiles={Boolean(resolvedFiles && resolvedFiles.length > 0)}
-                  />
-                )}
-              </div>
-              {/* Mobile file picker (horizontal layout) */}
-              <div className="flex shrink-0 gap-2 overflow-x-auto border-t border-white/10 bg-zinc-900/30 p-2 lg:hidden">
-                {resolvedFiles?.slice(0, 40).map((f) => (
+                {safePath && (
                   <button
-                    key={f.path}
                     type="button"
-                    onClick={() => { setActiveFile(f); setActiveHighlight(null); }}
-                    className={cn('shrink-0 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11px]', activeFile?.path === f.path && 'border-sky-400/60 bg-sky-500/10 text-sky-300')}
+                    onClick={() => handleJumpToSlide(slide, index)}
+                    className={cn(
+                      'mt-6 text-base transition-colors hover:text-accent',
+                      index === activeSlideIndex ? 'text-accent' : 'text-muted'
+                    )}
                   >
-                    {f.path.split('/').pop()}
+                    {safePath}, lines {slide.startLine}–{slide.endLine}
                   </button>
-                ))}
-              </div>
-              {activeSlide && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="pointer-events-none absolute bottom-4 right-6 z-20 max-w-[min(90%,480px)] truncate rounded-full border border-white/10 bg-zinc-900/80 px-4 py-1.5 font-mono text-xs text-muted-foreground shadow-2xl backdrop-blur-md"
+                )}
+              </section>
+            );
+          })}
+        </div>
+
+        <div ref={questionsRef} className="mt-28 scroll-mt-16 space-y-20">
+          {blueprint.quizzes.map((quiz, index) => (
+            <Quiz key={`quiz-${index}`} quiz={quiz} />
+          ))}
+        </div>
+      </main>
+
+      {drawerOpen && (
+        <>
+          <div
+            className="fixed inset-0 z-30 bg-ink/20"
+            onClick={() => setDrawerOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[min(56vw,760px)] flex-col bg-paper">
+            <div className="flex items-baseline justify-between px-8 py-8 text-base">
+              <div className="flex items-baseline gap-8">
+                <button
+                  type="button"
+                  onClick={() => setShowFiles(false)}
+                  className={cn(
+                    'transition-colors hover:text-accent',
+                    !showFiles ? 'text-accent' : 'text-muted'
+                  )}
                 >
-                  Step {activeSlideIndex + 1} / {slides.length} · {activeSlide.title}
-                </motion.div>
+                  Code
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowFiles(true)}
+                  className={cn(
+                    'transition-colors hover:text-accent',
+                    showFiles ? 'text-accent' : 'text-muted'
+                  )}
+                >
+                  Files
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                className="text-muted transition-colors hover:text-accent"
+              >
+                Close
+              </button>
+            </div>
+            <div className="min-h-0 flex-1">
+              {showFiles ? (
+                tree && (
+                  <FileExplorer
+                    tree={tree}
+                    activePath={activeFile?.path ?? null}
+                    onSelect={handleSelectNode}
+                  />
+                )
+              ) : activeFile ? (
+                <MonacoViewer
+                  value={activeFile.content}
+                  language={activeFile.language}
+                  path={activeFile.path}
+                  highlightLines={activeHighlight}
+                />
+              ) : (
+                <p className="p-8 text-muted">No file selected.</p>
               )}
-            </section>
-          </ResizablePanel>
-
-          <AnimatePresence initial={false}>
-            {showRight && (
-              <>
-                <ResizableHandle withHandle />
-                <ResizablePanel defaultSize={28} minSize={20} maxSize={45}>
-                  <motion.aside
-                    initial={{ opacity: 0, x: 8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 8 }}
-                    transition={{ duration: 0.2 }}
-                    className="flex h-full min-h-0 min-w-0 shrink-0 flex-col overflow-hidden border-l border-white/10 bg-zinc-900/30 backdrop-blur-md"
-                  >
-                    <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
-                      <div className="shrink-0 border-b border-white/10 px-2 py-3 sm:px-4">
-                        <TabsList className="w-full min-w-0">
-                          <TabsTrigger value="overview" className="min-w-0 flex-1 text-xs">
-                            <Compass className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">Overview</span>
-                          </TabsTrigger>
-                          <TabsTrigger value="slides" className="min-w-0 flex-1 text-xs">
-                            <Layout className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">Slides</span>
-                          </TabsTrigger>
-                          <TabsTrigger value="quizzes" className="min-w-0 flex-1 text-xs">
-                            <GraduationCap className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">Quizzes</span>
-                          </TabsTrigger>
-                        </TabsList>
-                      </div>
-
-                      <TabsContent value="overview" className="m-0 min-h-0 min-w-0 flex-1 overflow-hidden">
-                        <ScrollArea className="h-full w-full">
-                          <div className="min-w-0 space-y-4 p-4">
-                            <Card className="border-white/10 bg-zinc-900/40 backdrop-blur-md">
-                              <CardContent className="space-y-3 p-4">
-                                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-sky-400">
-                                  <BookOpen className="h-3.5 w-3.5" />
-                                  Project Overview
-                                </div>
-                                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90">
-                                  {blueprint.projectOverview}
-                                </p>
-                              </CardContent>
-                            </Card>
-                            <Card className="border-white/10 bg-zinc-900/40 backdrop-blur-md">
-                              <CardContent className="space-y-2 p-4">
-                                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-sky-400">
-                                  <Network className="h-3.5 w-3.5" />
-                                  Entry Points
-                                </div>
-                                <ul className="space-y-1.5 text-sm">
-                                  {blueprint.entryPoints.map((entry) => (
-                                    <li key={entry} className="flex items-center gap-2 rounded bg-white/5 px-2 py-1.5 font-mono text-xs">
-                                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                                      {entry}
-                                    </li>
-                                  ))}
-                                </ul>
-                              </CardContent>
-                            </Card>
-                          </div>
-                        </ScrollArea>
-                      </TabsContent>
-
-                      <TabsContent value="slides" className="m-0 min-h-0 min-w-0 flex-1 overflow-hidden">
-                        <ScrollArea className="h-full w-full">
-                          <div className="min-w-0 space-y-3 p-4">
-                            {slides.map((slide, index) => (
-                              <SlideCard
-                                key={`${slide.targetFile}-${index}`}
-                                slide={slide}
-                                index={index}
-                                active={index === activeSlideIndex}
-                                resolved={Boolean(findFileForSlide(slide))}
-                                onJump={() => handleJumpToSlide(slide, index)}
-                              />
-                            ))}
-                          </div>
-                        </ScrollArea>
-                      </TabsContent>
-
-                      <TabsContent value="quizzes" className="m-0 min-h-0 min-w-0 flex-1 overflow-hidden">
-                        <ScrollArea className="h-full w-full">
-                          <div className="min-w-0 space-y-3 p-4">
-                            {blueprint.quizzes.map((quiz, index) => (
-                              <QuizCard key={`quiz-${index}`} quiz={quiz} index={index} />
-                            ))}
-                          </div>
-                        </ScrollArea>
-                      </TabsContent>
-                    </Tabs>
-                  </motion.aside>
-                </ResizablePanel>
-              </>
+            </div>
+            {!showFiles && activeFile && (
+              <p className="truncate px-8 py-6 text-sm text-muted">
+                {sanitizeFilePath(activeFile.path)}
+                {activeHighlight &&
+                  `, lines ${activeHighlight.startLine}–${activeHighlight.endLine}`}
+              </p>
             )}
-          </AnimatePresence>
-        </ResizablePanelGroup>
+          </aside>
+        </>
+      )}
 
-        {/* Step badge lives inside the editor pane (absolute, bottom-right) — moved below for stacking. */}
-        <CommandPalette
-          open={cmdOpen}
-          onOpenChange={setCmdOpen}
-          files={extractedFiles}
-          slides={slides}
-          onSelectFile={(f) => {
-            const resolved = { ...f, language: detectLanguageFromPath(f.path) };
-            setActiveFile(resolved);
-            setActiveHighlight(null);
-          }}
-          onSelectSlide={(s, i) => handleJumpToSlide(s, i)}
-          onSwitchTab={(t) => setActiveTab(t)}
-        />
-      </div>
-    </TooltipProvider>
+      <CommandPalette
+        open={cmdOpen}
+        onOpenChange={setCmdOpen}
+        files={extractedFiles}
+        slides={slides}
+        onSelectFile={(f) => openCode({ ...f, language: detectLanguageFromPath(f.path) }, null)}
+        onSelectSlide={handleJumpToSlide}
+        onJump={handleJump}
+      />
+    </div>
   );
 }
 
-function EmptyEditor({
-  onPickFirstFile,
-  hasFiles,
-}: {
-  onPickFirstFile: () => void;
-  hasFiles: boolean;
-}) {
+function Quiz({ quiz }: { quiz: ArchitectureQuiz }) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const [revealed, setRevealed] = useState(false);
+
+  const safeQuestion = sanitizeMultiline(quiz.question, 1000);
+  const safeExplanation = sanitizeMultiline(quiz.explanation, 2000);
+  const options = (Array.isArray(quiz.options) ? quiz.options : []).map((o) =>
+    sanitizeMultiline(String(o ?? ''), 500)
+  );
+  const correctIndex =
+    Number.isInteger(quiz.correctAnswerIndex) &&
+    quiz.correctAnswerIndex >= 0 &&
+    quiz.correctAnswerIndex < options.length
+      ? quiz.correctAnswerIndex
+      : 0;
+
   return (
-    <div className="grid h-full place-items-center text-center">
-      <div className="space-y-3">
-        <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
-        <p className="text-sm text-muted-foreground">Select a file from the explorer.</p>
-        {hasFiles && (
-          <Button size="sm" variant="outline" onClick={onPickFirstFile}>
-            Open the first file
-          </Button>
-        )}
+    <div className="space-y-6">
+      <p className="text-2xl font-normal leading-snug">{safeQuestion}</p>
+      <div className="space-y-2">
+        {options.map((option, index) => {
+          const isCorrect = revealed && index === correctIndex;
+          const isWrong = revealed && selected === index && index !== correctIndex;
+          return (
+            <button
+              key={index}
+              type="button"
+              disabled={revealed}
+              onClick={() => setSelected(index)}
+              className={cn(
+                'block w-full text-left text-lg leading-relaxed transition-colors',
+                !revealed && selected === index && 'text-accent',
+                !revealed && selected !== index && 'text-muted hover:text-ink',
+                isCorrect && 'text-accent',
+                isWrong && 'text-faint'
+              )}
+            >
+              {option}
+            </button>
+          );
+        })}
       </div>
+      {revealed && safeExplanation && (
+        <p className="text-base leading-relaxed text-muted">{safeExplanation}</p>
+      )}
+      <button
+        type="button"
+        disabled={selected === null && !revealed}
+        onClick={() => {
+          if (revealed) {
+            setSelected(null);
+            setRevealed(false);
+          } else {
+            setRevealed(true);
+          }
+        }}
+        className="bg-ink px-4 py-1.5 text-base text-paper transition-colors hover:bg-accent disabled:opacity-55"
+      >
+        {revealed ? 'Try again' : 'Check answer'}
+      </button>
     </div>
   );
 }
