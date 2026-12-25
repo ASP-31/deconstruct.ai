@@ -4,113 +4,55 @@
 
 @layer base {
   :root {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 240 4.9% 83.9%;
-    --radius: 0.5rem;
+    --paper: 246 243 236;
+    --ink: 28 26 23;
+    --muted: 107 102 94;
+    --faint: 168 162 154;
+    --accent: 154 74 47;
+    --danger: 163 58 44;
   }
 
-  .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 240 4.9% 83.9%;
-  }
-}
-
-@layer base {
   * {
-    @apply border-border;
+    @apply border-transparent;
   }
-  :focus-visible {
-    outline: 2px solid hsl(var(--ring));
-    outline-offset: 2px;
-  }
+
   body {
-    @apply bg-[#09090b] text-foreground;
-    font-feature-settings: 'rlig' 1, 'calt' 1;
+    background: rgb(var(--paper));
+    color: rgb(var(--ink));
+    font-size: 18px;
+    line-height: 1.7;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
   }
+
   ::selection {
-    background: rgba(56, 189, 248, 0.22);
+    background: rgba(154, 74, 47, 0.18);
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 3px;
   }
 }
 
-html,
-body,
-#__next {
-  height: 100%;
-}
-
-canvas#gl-canvas { outline: none; }
-
-.glow {
-  background: linear-gradient(
-    120deg,
-    rgba(56, 189, 248, 0.0) 0%,
-    rgba(56, 189, 248, 0.25) 50%,
-    rgba(56, 189, 248, 0.0) 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 3s linear infinite;
-}
-
 .deconstruct-highlight-line {
-  background: rgba(56, 189, 248, 0.12);
+  background: rgba(154, 74, 47, 0.1);
 }
 .deconstruct-highlight-margin {
-  background: rgba(56, 189, 248, 0.25);
-  border-left: 2px solid rgb(56, 189, 248);
+  background: rgba(154, 74, 47, 0.16);
+  border-left: 2px solid rgb(var(--accent));
 }
 
-.bg-noise {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
-}
-
-.bg-grid {
-  background-image: linear-gradient(to right, rgb(255 255 255 / 0.04) 1px, transparent 1px), linear-gradient(to bottom, rgb(255 255 255 / 0.04) 1px, transparent 1px);
-  background-size: 28px 28px;
-}
-
-.monaco-editor, .monaco-editor-background, .monaco-editor .margin,
-.monaco-editor .line-numbers, .monaco-editor .view-lines {
-  background: #0a0a0a !important;
+.monaco-editor,
+.monaco-editor-background,
+.monaco-editor .margin,
+.monaco-editor .line-numbers,
+.monaco-editor .view-lines {
+  background: rgb(var(--paper)) !important;
 }
 .monaco-editor .margin {
   box-shadow: none !important;
 }
-.editor-shell {
-  background: #0a0a0a;
+.monaco-editor .line-numbers {
+  color: rgb(var(--faint)) !important;
 }

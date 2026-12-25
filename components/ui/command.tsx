@@ -2,67 +2,79 @@
 
 import * as React from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
-import { Search } from 'lucide-react';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { cn } from '@/lib/utils';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
 
-const Command = React.forwardRef<React.ElementRef<typeof CommandPrimitive>, React.ComponentPropsWithoutRef<typeof CommandPrimitive>>(
-  ({ className, ...props }, ref) => <CommandPrimitive ref={ref} className={cn('flex h-full w-full flex-col overflow-hidden bg-transparent text-popover-foreground', className)} {...props} />
-);
-Command.displayName = CommandPrimitive.displayName;
-
-const CommandInput = React.forwardRef<React.ElementRef<typeof CommandPrimitive.Input>, React.ComponentPropsWithoutRef<typeof CommandPrimitive.Input>>(
-  ({ className, ...props }, ref) => (
-    <div className="flex items-center border-b border-white/10 px-4" cmdk-input-wrapper="">
-      <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
-      <CommandPrimitive.Input
-        ref={ref}
-        className={cn('flex h-12 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50', className)}
-        {...props}
-      />
-    </div>
-  )
-);
-CommandInput.displayName = CommandPrimitive.Input.displayName;
-
-const CommandList = React.forwardRef<React.ElementRef<typeof CommandPrimitive.List>, React.ComponentPropsWithoutRef<typeof CommandPrimitive.List>>(
-  ({ className, ...props }, ref) => <CommandPrimitive.List ref={ref} className={cn('max-h-[320px] overflow-y-auto overflow-x-hidden', className)} {...props} />
-);
-CommandList.displayName = CommandPrimitive.List.displayName;
-
-const CommandEmpty = React.forwardRef<React.ElementRef<typeof CommandPrimitive.Empty>, React.ComponentPropsWithoutRef<typeof CommandPrimitive.Empty>>(
-  (props, ref) => <CommandPrimitive.Empty ref={ref} className="py-8 text-center text-sm text-muted-foreground" {...props} />
-);
-CommandEmpty.displayName = CommandPrimitive.Empty.displayName;
-
-const CommandGroup = React.forwardRef<React.ElementRef<typeof CommandPrimitive.Group>, React.ComponentPropsWithoutRef<typeof CommandPrimitive.Group>>(
-  ({ className, ...props }, ref) => (
-    <CommandPrimitive.Group ref={ref} className={cn('overflow-hidden p-1 text-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground', className)} {...props} />
-  )
-);
-CommandGroup.displayName = CommandPrimitive.Group.displayName;
-
-const CommandItem = React.forwardRef<React.ElementRef<typeof CommandPrimitive.Item>, React.ComponentPropsWithoutRef<typeof CommandPrimitive.Item>>(
-  ({ className, ...props }, ref) => (
-    <CommandPrimitive.Item
-      ref={ref}
-      className={cn('relative flex cursor-default select-none items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 aria-selected:bg-white/10 aria-selected:text-foreground', className)}
-      {...props}
-    />
-  )
-);
-CommandItem.displayName = CommandPrimitive.Item.displayName;
-
-const CommandDialog = ({ children, ...props }: React.ComponentProps<typeof Dialog>) => {
+export function CommandDialog({
+  open,
+  onOpenChange,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: React.ReactNode;
+}) {
   return (
-    <Dialog {...props}>
-      <DialogContent className="p-0">
-        <Command className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground">
-          {children}
-        </Command>
-      </DialogContent>
-    </Dialog>
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-ink/25" />
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          className="fixed left-1/2 top-[14vh] z-50 w-[min(92vw,38rem)] -translate-x-1/2 bg-paper outline-none"
+        >
+          <DialogPrimitive.Title className="sr-only">Search</DialogPrimitive.Title>
+          <CommandPrimitive className="flex flex-col">{children}</CommandPrimitive>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
-};
+}
 
-export { Command, CommandDialog, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem };
+export function CommandInput(props: React.ComponentPropsWithoutRef<typeof CommandPrimitive.Input>) {
+  return (
+    <CommandPrimitive.Input
+      {...props}
+      className={cn(
+        'h-16 w-full bg-transparent px-8 text-lg text-ink outline-none placeholder:text-faint',
+        props.className
+      )}
+    />
+  );
+}
+
+export function CommandList(props: React.ComponentPropsWithoutRef<typeof CommandPrimitive.List>) {
+  return (
+    <CommandPrimitive.List
+      {...props}
+      className={cn('max-h-[60vh] overflow-y-auto px-8 pb-10', props.className)}
+    />
+  );
+}
+
+export function CommandEmpty(props: React.ComponentPropsWithoutRef<typeof CommandPrimitive.Empty>) {
+  return <CommandPrimitive.Empty {...props} className="py-8 text-muted" />;
+}
+
+export function CommandGroup(props: React.ComponentPropsWithoutRef<typeof CommandPrimitive.Group>) {
+  return (
+    <CommandPrimitive.Group
+      {...props}
+      className={cn(
+        '[&_[cmdk-group-heading]]:mb-2 [&_[cmdk-group-heading]]:mt-8 [&_[cmdk-group-heading]]:text-sm [&_[cmdk-group-heading]]:text-faint',
+        props.className
+      )}
+    />
+  );
+}
+
+export function CommandItem(props: React.ComponentPropsWithoutRef<typeof CommandPrimitive.Item>) {
+  return (
+    <CommandPrimitive.Item
+      {...props}
+      className={cn(
+        'cursor-pointer select-none py-1.5 text-base text-ink outline-none data-[selected=true]:text-accent',
+        props.className
+      )}
+    />
+  );
+}
