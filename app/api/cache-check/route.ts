@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { rateLimit } from '@/lib/rate-limit';
+import { buildPrompt } from '@/lib/prompt';
 import { logger } from '@/lib/logger';
 import { getCachedAnalysisByFileHash } from '@/lib/db/cache';
 
@@ -44,6 +45,10 @@ export async function POST(request: Request) {
       hit: true,
       blueprint: cached.blueprint,
       extractedFiles: cached.extractedFiles,
+      coverage: cached.extractedFiles ? (() => {
+        const { includedFiles, totalFiles, shortenedFiles } = buildPrompt(cached.extractedFiles!, '');
+        return { includedFiles, totalFiles, shortenedFiles };
+      })() : undefined,
     });
   } catch (err) {
     logger.warn('cache-check', { message: 'Failed; failing open', error: err instanceof Error ? err.message : String(err) });

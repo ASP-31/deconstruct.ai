@@ -67,16 +67,21 @@ function isTransientModelError(err: unknown): boolean {
 export async function generateAnalysisText(params: {
   systemInstruction: string;
   userPrompt: string;
-}): Promise<string> {
+}): Promise<{ text: string; model: string }> {
   let lastError: unknown;
+  const deadline = Date.now() + 40_000;
 
   for (const model of ANALYSIS_MODELS) {
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+      const remaining = deadline - Date.now();
+      if (remaining < 1000) throw new Error('Analysis timed out. Please retry.');
       try {
         const response = await getAiClient().models.generateContent({
           model,
           contents: params.userPrompt,
           config: {
+            httpOptions: { timeout: Math.min(15_000, remaining), retryOptions: { attempts: 1 } },
+            abortSignal: AbortSignal.timeout(Math.min(15_000, remaining)),
             systemInstruction: params.systemInstruction,
             responseMimeType: 'application/json',
             responseSchema: architectureResponseSchema,
@@ -104,7 +109,13 @@ export async function generateAnalysisText(params: {
             model,
           });
         }
-        return responseText;
+        logger.info('gemini-usage', {
+          model,
+          inputTokens: response.usageMetadata?.promptTokenCount ?? null,
+          outputTokens: response.usageMetadata?.candidatesTokenCount ?? null,
+          totalTokens: response.usageMetadata?.totalTokenCount ?? null,
+        });
+        return { text: responseText, model };
       } catch (err) {
         lastError = err;
         const transient = isTransientModelError(err);
@@ -116,7 +127,9 @@ export async function generateAnalysisText(params: {
           error: err instanceof Error ? err.message : String(err),
         });
         if (!transient || attempt === MAX_ATTEMPTS) break;
-        await delay(2000 * 2 ** (attempt - 1));
+        const backoff = 1000 * 2 ** (attempt - 1);
+        if (Date.now() + backoff + 1000 >= deadline) throw new Error('Analysis timed out. Please retry.');
+        await delay(backoff);
       }
     }
     // Non-transient failures (auth, bad request, quota exhaustion) will not

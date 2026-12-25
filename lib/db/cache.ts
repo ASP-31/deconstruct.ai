@@ -6,6 +6,12 @@ import { analyses, uploads, usage } from './schema';
 import { logger } from '../logger';
 import type { ArchitectureBlueprint } from '@/types/analysis';
 
+// Bump when prompts, response validation or analysis behavior changes.
+const ANALYSIS_VERSION = '2';
+function versionedFileHash(hash: string): string {
+  return createHash('sha256').update(ANALYSIS_VERSION + ':' + (process.env.GEMINI_MODEL ?? 'default') + ':' + hash).digest('hex');
+}
+
 interface CodeFile {
   path: string;
   content: string;
@@ -18,6 +24,7 @@ interface CodeFile {
 export function hashCodebase(files: CodeFile[]): string {
   const sorted = [...files].sort((a, b) => a.path.localeCompare(b.path));
   const hash = createHash('sha256');
+  hash.update(ANALYSIS_VERSION + ':' + (process.env.GEMINI_MODEL ?? 'default') + '\0');
   for (const f of sorted) {
     hash.update(f.path);
     hash.update('\0');
@@ -90,7 +97,7 @@ export async function getCachedAnalysisByFileHash(fileHash: string): Promise<Cac
     const rows = await db
       .select({ blueprint: analyses.blueprint, extractedFiles: analyses.extractedFiles })
       .from(analyses)
-      .where(eq(analyses.fileHash, fileHash))
+      .where(eq(analyses.fileHash, versionedFileHash(fileHash)))
       .limit(1);
     const row = rows[0];
     if (!row || !isValidBlueprint(row.blueprint)) return null;
@@ -124,7 +131,7 @@ export async function saveCachedBlueprint(
       .insert(analyses)
       .values({
         codeHash,
-        fileHash: fileHash ?? null,
+        fileHash: fileHash ? versionedFileHash(fileHash) : null,
         blueprint,
         extractedFiles: extractedFiles ?? null,
         model: model ?? null,
@@ -134,7 +141,7 @@ export async function saveCachedBlueprint(
         set: {
           blueprint,
           extractedFiles: extractedFiles ?? undefined,
-          fileHash: fileHash ?? undefined,
+          fileHash: fileHash ? versionedFileHash(fileHash) : undefined,
           model: model ?? null,
           updatedAt: new Date(),
         },

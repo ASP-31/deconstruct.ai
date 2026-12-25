@@ -15,6 +15,21 @@
     --danger: 150 44 32;
   }
 
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: 24 25 28;
+    --raised: 31 33 37;
+    --inset: 38 41 46;
+    --inset-strong: 55 59 65;
+    --ink: 235 232 225;
+    --muted: 171 169 162;
+    --subtle: 143 143 138;
+    --accent: 242 153 113;
+    --danger: 255 125 111;
+  }
+
+  :root[data-theme="light"] { color-scheme: light; }
+
   * {
     @apply border-transparent;
   }
@@ -49,3 +64,6 @@
 .monaco-editor .margin {
   box-shadow: none !important;
 }
+
+:root[data-theme="dark"] .deconstruct-highlight-line { background: rgba(242, 153, 113, 0.14); }
+:root[data-theme="dark"] .deconstruct-highlight-margin { background: rgba(242, 153, 113, 0.22); }

@@ -1,67 +1,6 @@
 import AdmZip from 'adm-zip';
 import { normalizeArchivePath, shouldSkipArchivePath } from './archive-filter';
 
-const TEXT_EXTENSIONS = new Set([
-  '.ts',
-  '.tsx',
-  '.js',
-  '.jsx',
-  '.mjs',
-  '.cjs',
-  '.json',
-  '.md',
-  '.mdx',
-  '.txt',
-  '.py',
-  '.java',
-  '.go',
-  '.rs',
-  '.c',
-  '.h',
-  '.cpp',
-  '.cc',
-  '.cxx',
-  '.hpp',
-  '.cs',
-  '.php',
-  '.rb',
-  '.sh',
-  '.bash',
-  '.zsh',
-  '.yml',
-  '.yaml',
-  '.toml',
-  '.ini',
-  '.html',
-  '.htm',
-  '.css',
-  '.scss',
-  '.sass',
-  '.less',
-  '.sql',
-  '.vue',
-  '.svelte',
-  '.kt',
-  '.swift',
-  '.m',
-  '.mm',
-  '.r',
-  '.pl',
-  '.lua',
-  '.ex',
-  '.exs',
-  '.elm',
-  '.clj',
-  '.scala',
-  '.dart',
-  '.gradle',
-  '.properties',
-  '.gitignore',
-  '.gitattributes',
-  '.editorconfig',
-  '.dockerfile',
-]);
-
 const MAX_ENTRY_BYTES = 512 * 1024;
 const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
 const MAX_FILE_COUNT = 3000;
@@ -123,7 +62,7 @@ export async function parseProjectZip(
   let zip: AdmZip;
   try {
     zip = new AdmZip(fileBuffer);
-  } catch (err) {
+  } catch {
     throw new UnsafeArchiveError('Archive is not a valid ZIP file.');
   }
 
@@ -165,7 +104,7 @@ export async function parseProjectZip(
     let data: Buffer;
     try {
       data = entry.getData();
-    } catch (err) {
+    } catch {
       throw new UnsafeArchiveError(`Failed to read entry ${relativePath}.`);
     }
 

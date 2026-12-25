@@ -1,6 +1,6 @@
 import 'server-only';
 import type { CodebaseSummary } from './codeParser';
-import { ANALYSIS_MODELS, generateAnalysisText } from './gemini';
+import { generateAnalysisText } from './gemini';
 import { getRequiredEnv, hasEnv } from './env';
 import { logger } from './logger';
 import { buildPrompt, buildSystemPrompt } from './prompt';
@@ -12,7 +12,8 @@ import {
   logUpload,
   saveCachedBlueprint,
 } from './db/cache';
-import type { AnalysisResult, ArchitectureBlueprint } from '@/types/analysis';
+import type { AnalysisResult } from '@/types/analysis';
+import { validateBlueprint } from './blueprint-validation';
 
 let apiKeyBootstrapped = false;
 
@@ -70,10 +71,12 @@ export async function runAnalysisPipeline(opts: PipelineOptions): Promise<Analys
       files: files.length,
       parseMs,
     });
-    return { blueprint: cached.blueprint, extractedFiles: extracted, cached: true };
+    const { includedFiles, totalFiles, shortenedFiles } = buildPrompt(files, fileTree);
+    return { blueprint: cached.blueprint, extractedFiles: extracted, cached: true,
+      coverage: { includedFiles, totalFiles, shortenedFiles } };
   }
 
-  const { userPrompt, promptChars, includedFiles, totalFiles } = buildPrompt(files, fileTree);
+  const { userPrompt, promptChars, includedFiles, totalFiles, shortenedFiles } = buildPrompt(files, fileTree);
   const systemPrompt = buildSystemPrompt();
 
   // Prompt-injection markers are logged for review but never reject the
@@ -97,7 +100,7 @@ export async function runAnalysisPipeline(opts: PipelineOptions): Promise<Analys
 
   onStage?.('analyzing', 'Analysing architecture…');
   const tGen = Date.now();
-  const responseText = await generateAnalysisText({
+  const generation = await generateAnalysisText({
     systemInstruction: systemPrompt,
     userPrompt,
   });
@@ -110,83 +113,16 @@ export async function runAnalysisPipeline(opts: PipelineOptions): Promise<Analys
   });
 
   onStage?.('generating', 'Generating learning experience…');
-  const architectureBlueprint = JSON.parse(responseText);
-  validateBlueprint(architectureBlueprint, files);
+  const architectureBlueprint = validateBlueprint(JSON.parse(generation.text), files);
   void saveCachedBlueprint(
     codeHash,
     architectureBlueprint,
-    ANALYSIS_MODELS[0],
+    generation.model,
     sourceMeta.fileHash,
     files
   );
 
-  return { blueprint: architectureBlueprint, extractedFiles: files, cached: false };
+  return { blueprint: architectureBlueprint, extractedFiles: files, cached: false, coverage: { includedFiles, totalFiles, shortenedFiles } };
 }
 
-function validateBlueprint(
-  blueprint: unknown,
-  files: Array<{ path: string; content: string }>
-): asserts blueprint is ArchitectureBlueprint {
-  if (!blueprint || typeof blueprint !== 'object') {
-    throw new Error('Invalid blueprint payload.');
-  }
-  const candidate = blueprint as Record<string, unknown>;
-  if (typeof candidate.projectOverview !== 'string') throw new Error('Invalid projectOverview.');
-  if (!Array.isArray(candidate.entryPoints)) throw new Error('Invalid entryPoints.');
-  if (!Array.isArray(candidate.slides)) throw new Error('Invalid slides.');
-  if (!Array.isArray(candidate.quizzes)) throw new Error('Invalid quizzes.');
 
-  const filePaths = new Set(files.map((file) => file.path));
-  const fileLineCounts = new Map(files.map((file) => [file.path, file.content.split('\n').length]));
-
-  for (const slide of candidate.slides as Array<Record<string, unknown>>) {
-    if (typeof slide.targetFile === 'string') {
-      if (!filePaths.has(slide.targetFile)) {
-        slide.targetFile = matchClosestFile(slide.targetFile, filePaths);
-      }
-      const total = fileLineCounts.get(slide.targetFile as string) ?? 0;
-      const start = Number(slide.startLine) || 1;
-      const end = Number(slide.endLine) || Math.min(total, start + 50);
-      const safeStart = Math.max(1, Math.min(start, total || 1));
-      slide.startLine = safeStart;
-      slide.endLine = Math.max(safeStart, Math.min(end, total || safeStart));
-    }
-  }
-
-  // Quizzes are repaired defensively: incomplete or malformed questions are
-  // dropped, and any answer index outside the options list is clamped so the
-  // UI never renders an impossible or empty quiz card.
-  const quizzes = candidate.quizzes as Array<Record<string, unknown>>;
-  candidate.quizzes = quizzes.filter(
-    (quiz) =>
-      typeof quiz.question === 'string' &&
-      typeof quiz.explanation === 'string' &&
-      Array.isArray(quiz.options) &&
-      quiz.options.length >= 2 &&
-      quiz.options.every((option) => typeof option === 'string' && option.trim().length > 0)
-  );
-  for (const quiz of candidate.quizzes as Array<Record<string, unknown>>) {
-    const maxIndex = (quiz.options as string[]).length - 1;
-    if (
-      typeof quiz.correctAnswerIndex !== 'number' ||
-      !Number.isInteger(quiz.correctAnswerIndex) ||
-      quiz.correctAnswerIndex < 0 ||
-      quiz.correctAnswerIndex > maxIndex
-    ) {
-      quiz.correctAnswerIndex = 0;
-    }
-  }
-}
-
-function matchClosestFile(target: string, filePaths: Set<string>): string {
-  if (filePaths.has(target)) return target;
-  const lowered = target.toLowerCase();
-  for (const path of filePaths) {
-    if (path.toLowerCase() === lowered) return path;
-  }
-  const basename = lowered.split('/').pop() ?? lowered;
-  for (const path of filePaths) {
-    if (path.toLowerCase().endsWith(basename)) return path;
-  }
-  return target;
-}

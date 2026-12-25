@@ -29,6 +29,7 @@ export interface AnalysisResult {
   blueprint: ArchitectureBlueprint;
   extractedFiles: ExtractedFile[];
   cached?: boolean;
+  coverage?: { includedFiles: number; totalFiles: number; shortenedFiles: number };
 }
 
 export interface AnalysisError {

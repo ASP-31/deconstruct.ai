@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import type * as Monaco from 'monaco-editor';
+import { useTheme } from '@/components/theme-provider';
 import { detectLanguageFromPath } from '@/utils/language';
 
 const Editor = dynamic(() => import('@monaco-editor/react'), { ssr: false });
@@ -66,6 +67,7 @@ export function MonacoViewer({
   highlightLines,
   className,
 }: MonacoViewerProps) {
+  const theme = useTheme();
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
   const decorationsRef = useRef<string[]>([]);
@@ -146,7 +148,7 @@ export function MonacoViewer({
           path={path}
           value={value}
           language={language ?? detectLanguageFromPath(path)}
-          theme="deconstruct-paper"
+          theme={theme === 'dark' ? 'vs-dark' : 'deconstruct-paper'}
           beforeMount={(monaco) => monaco.editor.defineTheme('deconstruct-paper', PAPER_THEME)}
           onMount={handleMount}
           loading={<CodeSkeleton />}

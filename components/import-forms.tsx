@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { upload } from '@vercel/blob/client';
-import { unzipSync, zipSync } from 'fflate';
+import { unzip, zip, type UnzipOptions } from 'fflate';
 import { saveAnalysis } from '@/lib/analysis-cache';
 import { normalizeArchivePath, shouldSkipArchivePath } from '@/lib/archive-filter';
 import { parseGitHubUrl } from '@/lib/github-url';
@@ -34,13 +34,20 @@ type StreamEvent =
   | { type: 'result'; data: AnalysisResult }
   | { type: 'error'; status?: number; error: string };
 
+function unzipAsync(data: Uint8Array, options: UnzipOptions): Promise<Record<string, Uint8Array>> {
+  return new Promise((resolve, reject) => unzip(data, options, (error, result) => error ? reject(error) : resolve(result)));
+}
+function zipAsync(data: Record<string, Uint8Array>): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => zip(data, { level: 6 }, (error, result) => error ? reject(error) : resolve(result)));
+}
+
 async function filterZipInBrowser(file: File): Promise<File> {
   if (file.size <= CLIENT_FILTER_MIN_BYTES || file.size > CLIENT_FILTER_MAX_BYTES) {
     return file;
   }
   try {
     const raw = new Uint8Array(await file.arrayBuffer());
-    const entries = unzipSync(raw, {
+    const entries = await unzipAsync(raw, {
       filter: (info) => {
         if (info.name.endsWith('/')) return false;
         if (info.originalSize > MAX_ENTRY_BYTES) return false;
@@ -48,7 +55,7 @@ async function filterZipInBrowser(file: File): Promise<File> {
       },
     });
     if (Object.keys(entries).length === 0) return file;
-    const filtered = new File([zipSync(entries, { level: 6 })], file.name, {
+    const filtered = new File([new Uint8Array(await zipAsync(entries)).buffer], file.name, {
       type: 'application/zip',
     });
     return filtered.size < file.size ? filtered : file;
@@ -104,7 +111,7 @@ export function ImportForms() {
         });
         const data = await res.json().catch(() => null);
         if (res.ok && data?.hit && data?.blueprint) {
-          saveAnalysis({ blueprint: data.blueprint, extractedFiles: data.extractedFiles ?? [], cached: true });
+          saveAnalysis({ blueprint: data.blueprint, extractedFiles: data.extractedFiles ?? [], coverage: data.coverage, cached: true });
           router.push('/workspace');
           return true;
         }

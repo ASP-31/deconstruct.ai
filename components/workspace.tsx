@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion';
+import { ArchitectureFlow } from '@/components/architecture-flow';
 import { FileExplorer } from '@/components/file-explorer';
 import { MonacoViewer } from '@/components/monaco-viewer';
 import { ImportForms } from '@/components/import-forms';
@@ -104,6 +105,7 @@ export function Workspace() {
     setData({
       blueprint: sanitizeBlueprint(stored.blueprint),
       extractedFiles: stored.extractedFiles,
+      coverage: stored.coverage,
     });
     const first =
       stored.extractedFiles.find(
@@ -418,6 +420,12 @@ export function Workspace() {
             <p className="mt-4 whitespace-pre-wrap break-words text-3xl font-normal leading-snug tracking-tight sm:text-4xl">
               {blueprint.projectOverview}
             </p>
+            {data?.coverage && (data.coverage.includedFiles < data.coverage.totalFiles || data.coverage.shortenedFiles > 0) && (
+              <p className="mt-4 text-sm text-muted">
+                Analysis sampled {data.coverage.includedFiles} of {data.coverage.totalFiles} files.
+                {' '}{data.coverage.shortenedFiles} included files were shortened.
+              </p>
+            )}
             {blueprint.entryPoints.length > 0 && (
               <div className="mt-10 border-t border-inset pt-8">
                 <p className="text-caption font-semibold uppercase tracking-[0.08em] text-muted">
@@ -440,6 +448,8 @@ export function Workspace() {
               </div>
             )}
           </Surface>
+
+          <ArchitectureFlow slides={blueprint.slides} onSelect={handleJumpToSlide} />
 
           <div className="mt-16 space-y-16">
             {blueprint.slides.map((slide, index) => {

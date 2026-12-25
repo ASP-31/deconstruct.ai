@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Newsreader } from 'next/font/google';
 import './globals.css';
+import { ThemeProvider } from '@/components/theme-provider';
 
 const newsreader = Newsreader({
   subsets: ['latin'],
@@ -20,9 +21,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={newsreader.variable}>
+    <html lang="en" className={newsreader.variable} suppressHydrationWarning>
       <body className="min-h-screen bg-paper font-serif text-ink antialiased">
-        {children}
+        <script dangerouslySetInnerHTML={{ __html: `try { var t = localStorage.getItem('deconstruct-theme'); document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch(e) {}` }} />
+        <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
   );

@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint app components lib types utils --ext .ts,.tsx",
     "typecheck": "tsc --noEmit",
     "test": "node --test scripts/*.test.js",
     "audit": "npm audit --omit=dev --audit-level=high",
