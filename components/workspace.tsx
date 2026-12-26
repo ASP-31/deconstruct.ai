@@ -8,6 +8,7 @@ import { ArchitectureFlow } from '@/components/architecture-flow';
 import { FileExplorer } from '@/components/file-explorer';
 import { MonacoViewer } from '@/components/monaco-viewer';
 import { ImportForms } from '@/components/import-forms';
+import { SlideDeck } from '@/components/slide-deck';
 import { CommandPalette, type Destination } from '@/components/command-palette';
 import { Button } from '@/components/ui/button';
 import { Surface } from '@/components/ui/surface';
@@ -88,6 +89,7 @@ export function Workspace() {
     endLine: number;
   } | null>(null);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [slidesOpen, setSlidesOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerWidth, setDrawerWidth] = useState(58);
   const [showFiles, setShowFiles] = useState(false);
@@ -199,15 +201,15 @@ export function Workspace() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if (!slidesOpen && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCmdOpen((v) => !v);
       }
-      if (e.key === 'Escape' && drawerOpen && !cmdOpen) setDrawerOpen(false);
+      if (e.key === 'Escape' && drawerOpen && !cmdOpen && !slidesOpen) setDrawerOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [drawerOpen, cmdOpen]);
+  }, [drawerOpen, cmdOpen, slidesOpen]);
 
   const slides = useMemo(() => data?.blueprint.slides ?? [], [data]);
 
@@ -251,7 +253,7 @@ export function Workspace() {
   }, [data, slides.length]);
 
   useEffect(() => {
-    if (!data || cmdOpen) return;
+    if (!data || cmdOpen || slidesOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -275,19 +277,26 @@ export function Workspace() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [data, cmdOpen, activeSection, slides, findFileForSlide, drawerOpen, openCode]);
+  }, [data, cmdOpen, slidesOpen, activeSection, slides, findFileForSlide, drawerOpen, openCode]);
+
+  const openSlides = useCallback(() => {
+    setDrawerOpen(false);
+    setContentsOpen(false);
+    setSlidesOpen(true);
+  }, []);
+  const closeSlides = useCallback(() => setSlidesOpen(false), []);
 
   const chrome = (
     <header className="sticky top-0 z-20 bg-paper">
-      <div className="mx-auto flex max-w-canvas items-center justify-between px-10 py-8 sm:px-14">
+      <div className="mx-auto flex max-w-canvas items-center justify-between gap-6 px-6 py-7 sm:px-14 sm:py-8">
         <Link href="/" className="flex items-baseline gap-3 transition-opacity hover:opacity-75">
           <span className="inline-grid h-8 w-8 place-items-center bg-ink text-lg italic text-paper">
             D
           </span>
-          <span className="text-xl font-medium tracking-tight">Deconstruct.ai</span>
+          <span className="hidden text-xl font-medium tracking-tight sm:inline">Deconstruct.ai</span>
         </Link>
         {data && (
-          <nav className="flex items-baseline gap-8 text-base font-medium">
+          <nav className="flex items-baseline gap-5 text-base font-medium sm:gap-8">
             <button
               type="button"
               onClick={() => setContentsOpen((v) => !v)}
@@ -305,6 +314,13 @@ export function Workspace() {
               className="text-muted transition-colors hover:text-accent"
             >
               Files
+            </button>
+            <button
+              type="button"
+              onClick={openSlides}
+              className="text-muted transition-colors hover:text-accent"
+            >
+              Slides
             </button>
             <button
               type="button"
@@ -630,6 +646,13 @@ export function Workspace() {
         onSelectFile={(f) => openCode({ ...f, language: detectLanguageFromPath(f.path) }, null)}
         onSelectSlide={handleJumpToSlide}
         onJump={handleJump}
+      />
+
+      <SlideDeck
+        open={slidesOpen}
+        onClose={closeSlides}
+        blueprint={blueprint}
+        files={extractedFiles}
       />
     </div>
   );
